@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.22
+// @version      0.15.23
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.22', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.23', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -353,7 +353,7 @@
     .canvas-head{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px 9px;background:#fffdfa;border-bottom:1px solid #e3ded5}
     .canvas-head button{padding:5px 8px;min-height:30px;touch-action:manipulation}
     .history-overview{display:flex;align-items:center;gap:7px;padding:5px 9px;border-bottom:1px solid #e3ded5;background:#fffdfa;min-width:0;font:11px system-ui;color:#526174}.history-overview[hidden]{display:none}.overview-legend{flex:0 0 auto;line-height:1.35}.overview-track{display:flex;gap:3px;flex:1;min-width:0}.overview-bin{display:flex;flex-direction:column;gap:2px;flex:1 1 0;min-width:0;padding:2px!important;border:1px solid transparent!important;background:none!important;min-height:26px!important;border-radius:4px}.overview-bin[disabled]{opacity:1}.overview-bin[data-current="1"]{border-color:#4663b5!important}.overview-bar{position:relative;display:flex;height:15px;border-radius:2px;overflow:hidden;background:#dce0ef;width:100%}.overview-bar i{display:block;background:#a8bcb0;height:100%}.overview-position{position:absolute;top:0;bottom:0;width:3px;background:#3a59b8;box-shadow:0 0 0 1px #fffdfa;z-index:3;pointer-events:none;transform:translateX(-50%)}.overview-date{font-weight:650;color:#395279;white-space:nowrap;min-width:0}.overview-mark{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed #9d7015;pointer-events:none;z-index:1}.overview-mark[data-note="1"]{border-left:2px solid #8b5d0b}.overview-mark[data-both="1"]{border-right:1px dashed #d9ae47}.overview-bin[disabled] .overview-bar{background:#f4f1eb;border:1px dashed #bbb9b2}.overview-label{font:10px system-ui;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .canvas-count{flex:1;min-width:110px;font-size:12px;color:#657487}
+    .canvas-count{flex:1;min-width:110px;font-size:12px;line-height:16px;height:32px;overflow:hidden;overflow-wrap:anywhere;color:#657487}
     .canvas-view{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;overscroll-behavior:contain;user-select:none;cursor:grab;background-color:#f5f2eb;background-image:radial-gradient(#d8d4ca 1px,transparent 1px);background-size:20px 20px}
     .canvas-view.dragging{cursor:grabbing}
     .canvas-world{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform;touch-action:none}
@@ -1060,12 +1060,9 @@
     const initial=canvasRows[0]?.source.message;
     if(initial)focusMessageCard(initial);
     metrics.canvas.explorationEntryLoads++;
-    const interaction=()=>[metrics.canvas.pans,metrics.canvas.pinches,metrics.canvas.zooms,metrics.canvas.inspections,metrics.canvas.fitCount].join('/');
-    const token=interaction(),generation=historyGeneration;
+    // Loading may extend the grid, but must not choose a new reading
+    // position after entry. integrateHistory preserves the existing anchor.
     await loadHistory('older');
-    if(!canvasOpen||canvasMode!=='messages'||routeKey()!==route||historyGeneration!==generation||interaction()!==token||pointers.size||inertiaFrame||!detail.hidden||!noteEditor.hidden)return;
-    const unseen=canvasRows.filter(p=>!exploration?.prior.has(p.source.message));
-    if(unseen.length)focusMessageCard(unseen.at(-1).source.message);
   }
   async function loadJumpContext(route,id){
     const run=++entryContextRun,generation=historyGeneration;
@@ -1076,7 +1073,7 @@
     for(const dir of ['older','newer']){
       if(!active()||historyBusy)break;
       const count=canvasRows.filter(p=>dir==='older'?BigInt(p.source.message)<BigInt(id):BigInt(p.source.message)>BigInt(id)).length;
-      if(count<35){await loadHistory(dir,Math.max(1,50-count));if(!active())return;focusMessageCard(id)}
+      if(count<35){await loadHistory(dir,Math.max(1,50-count));if(!active())return}
     }
   }
   function landOnExploration(route){
@@ -1235,7 +1232,7 @@
   function applyCamera(){
     canvasFrame=0;world.style.transform='translate('+camera.x+'px,'+camera.y+'px) scale('+camera.z+')';
     canvasCount.textContent=(canvasMode==='servers'?serverRows.length+' navigation entries':canvasMode==='posts'?forumRows.length+' encountered posts · '+forumStatus:canvasRows.length+' encountered messages')+' · '+Math.round(camera.z*100)+'%'+(canvasMode==='messages'&&historyStatus?' · '+historyStatus:'');
-    canvasCount.title=canvasMode==='servers'?'Native server and folder entries; select a folder to expand it.':canvasMode==='posts'?'Posts retained across native list windows; scroll toward the bottom to discover more.':'Initially up to 100 encountered messages, extended by native history loading; chronological gaps may exist.';
+    canvasCount.title=canvasCount.textContent+' — '+(canvasMode==='servers'?'Native server and folder entries; select a folder to expand it.':canvasMode==='posts'?'Posts retained across native list windows; scroll toward the bottom to discover more.':'Initially up to 100 encountered messages, extended by native history loading; chronological gaps may exist.');
     const extent=canvasSize.h*camera.z,top=extent<=canvasView.clientHeight?(canvasView.clientHeight-extent)/2:0;
     const atTop=canvasMode==='messages'&&camera.y>=top-30;
     const boundary=historyEnds.older?'Beginning of channel':historyBusy?historyStatus:lateHistory&&historyStatus.includes('Discord still loading')?'Discord still loading · watching for messages':historyStalls.older&&lastHistoryDirection==='older'?(historyStatus||'Older history paused'):'';
