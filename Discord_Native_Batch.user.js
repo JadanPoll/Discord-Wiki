@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Discord Wiki — Native Batch 100
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.3.0
+// @version      0.3.1
 // @description  Increase the selected channel's native history batch to 100. Native selected-channel history and store snapshots for Wiki; no credential access.
-// @match        https://discord.com/channels/*
+// @match        https://discord.com/*
 // @run-at       document-end
 // @inject-into  page
 // @grant        none
@@ -13,7 +13,7 @@
   'use strict';
   if(window.top!==window.self)return;
   const TARGET=100,MODULE=138399,ATTR='data-dw-native-batch';
-  const state={version:'0.3.0',status:'waiting',target:TARGET,matched:0,changed:0,skipped:0,last:null};
+  const state={version:'0.3.1',status:'waiting',attempts:0,webpackPresent:false,target:TARGET,matched:0,changed:0,skipped:0,last:null};
   function publish(){document.documentElement?.setAttribute(ATTR,JSON.stringify(state))}
   const publishBatch=publish;
   function eligible(o,path,enabled){
@@ -132,9 +132,9 @@
   let attempts=0,done=false;
   function start(){
     if(done)return;
-    attempts++;
+    attempts++;state.attempts=attempts;
     try{
-      const chunk=window.webpackChunkdiscord_app;
+      const chunk=window.webpackChunkdiscord_app;state.webpackPresent=Array.isArray(chunk);publish();
       if(Array.isArray(chunk)&&chunk.push!==Array.prototype.push){
         chunk.push([['dw-batch-100-'+Date.now()+'-'+attempts],{},req=>{if(!done)done=install(req)}]);
       }
