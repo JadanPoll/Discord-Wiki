@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.29
+// @version      0.15.30
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.29', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.30', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -1605,7 +1605,6 @@
     }
     if(!current()||location.pathname!==start)return arrived();
     if(postId&&canvasMode==='posts'){
-      noteFallback('forum navigation','post not mounted','scroll to locate post');
       const found=await seekForumPost(postId,run);
       if(found){found.click();for(let i=0;i<10&&!arrived()&&current();i++)await navWait(100);if(arrived()){metrics.canvas.softNavigations++;record('navigate','native-post-seek');return true}}
     }
@@ -1616,7 +1615,7 @@
   }
   function readForumPosts(){
     const route=channelRoute(),list=forumList();if(!route||!list)return [];
-    const rows=[],seen=new Set(),parent=forumThreadRoute()?.[2]||route[2];
+    const rows=[],seen=new Set(),parent=forumThreadRoute()?.[2]||route[2],scroller=forumScroller(),origin=scroller?scroller.getBoundingClientRect().top+scroller.clientTop:0;
     const prefix='forum-channel-list-'+parent+'___';
     for(const node of list.querySelectorAll('[data-list-item-id]')){
       const identity=node.getAttribute('data-list-item-id')||'';
@@ -1638,7 +1637,8 @@
       const media=messageMedia(wrapper);
       const source=markSource('https://discord.com/channels/'+route[1]+'/'+id);
       if(!source)continue;
-      seen.add(id);rows.push({id,title,text,author,count,tags,media,source,openURL:'https://discord.com/channels/'+route[1]+'/'+parent+'/threads/'+id});
+      const box=wrapper.getBoundingClientRect(),nativeOffset=scroller&&scroller.contains(wrapper)&&box.height>0?{top:Math.max(0,Math.round(scroller.scrollTop+box.top-origin)),width:scroller.clientWidth}:null;
+      seen.add(id);rows.push({id,title,text,author,count,tags,media,source,nativeOffset,openURL:'https://discord.com/channels/'+route[1]+'/'+parent+'/threads/'+id});
     }
     return rows;
   }
@@ -1693,6 +1693,9 @@
   }
   function finishInlinePost(p){
     if(inlinePost!==p)return;
+    // Consume the known return transition before clearing the inline owner.
+    // Otherwise scan() sees an unrelated channel change and rebuilds the grid.
+    if(inlineParentMatches(location.pathname,p)&&lastPath!==location.pathname){lastPath=location.pathname;resetComposerIntent('route');record('forum-inline-route','return')}
     inlinePost=null;detail.hidden=true;detail.classList.remove('forum-discussion');navigationFallback.hidden=true;
     const n=forumScroller();if(n&&Number.isFinite(p.scrollTop)&&Math.abs(n.scrollTop-p.scrollTop)>2){interaction('action','Restore native forum position');n.scrollTop=p.scrollTop;record('forum-native-restore')}else interaction('action','Discussion closed');
     scheduleLayout();scheduleScan();scheduleCamera();record('forum-inline-close');
@@ -1756,7 +1759,7 @@
   function mergePostWindows(old,window,limit=300){
     const out=[...old],index=new Map(out.map((x,i)=>[x.id,i]));
     for(let j=0;j<window.length;j++){
-      const p=window[j],i=index.get(p.id);if(i!==undefined){out[i]=p;continue}
+      const p=window[j],i=index.get(p.id);if(i!==undefined){out[i]=p.nativeOffset?p:{...p,nativeOffset:out[i].nativeOffset};continue}
       if(out.length>=limit)continue;
       const next=window.slice(j+1).find(x=>index.has(x.id)),at=next?index.get(next.id):out.length;
       out.splice(at,0,p);index.clear();out.forEach((x,k)=>index.set(x.id,k));
@@ -1832,7 +1835,18 @@
     for(let i=0;i<20&&forumBusy&&active();i++)await navWait(200);
     if(!active()||forumBusy)return null;
     forumBusy=true;
-    try{for(let i=0;i<60&&active();i++){
+    try{
+      // One previously observed position is a hint, not an identity. Jump
+      // only inside the loaded list at the same width; validate the exact ID.
+      const n=forumScroller(),hint=forumCache.get(route)?.find(p=>p.id===id)?.nativeOffset;
+      if(n&&hint&&Math.abs(n.clientWidth-hint.width)<=8&&hint.top<=n.scrollHeight-n.clientHeight+ n.clientHeight){
+        const to=Math.max(0,Math.min(n.scrollHeight-n.clientHeight,hint.top-n.clientHeight*.25));
+        interaction('action','Jump to remembered post position');n.scrollTop=to;metrics.canvas.forumPositionJumps=(metrics.canvas.forumPositionJumps||0)+1;
+        await waitForNativeChange(n,250,'[data-list-item-id^="forum-channel-list-"]');if(!active())return null;
+        const hit=nativePostTarget(id);if(hit){metrics.canvas.forumPositionHits=(metrics.canvas.forumPositionHits||0)+1;return hit}
+      }
+      noteFallback('forum navigation',hint?'remembered position did not expose post':'post position unavailable','scroll to locate post');
+      for(let i=0;i<60&&active();i++){
       const target=nativePostTarget(id);if(target)return target;
       const n=forumScroller();if(!n)break;
       const cached=forumCache.get(route)||[],wanted=cached.findIndex(p=>p.id===id),live=readForumPosts(),first=cached.findIndex(p=>p.id===live[0]?.id);
@@ -2231,11 +2245,22 @@
     if(nativeFirst.channel!==canvasFirst.channel||nativeFirst.message!==canvasFirst.message)return false;
     historyEnds.older=true;historyStalls.older=0;metrics.canvas.historyEndConfirmed++;record('history-end','older');scheduleCamera();return true;
   }
+  // The DOM cannot expose hasMoreAfter directly. A settled native bottom,
+  // matching latest message and no older-view bar jointly support an
+  // observed present, not an irreversible assertion about future messages.
+  function atObservedPresent(rows,native=nativeScroller()){
+    if(!native||!rows.length||!canvasRows.length)return false;
+    const state=nativeHistoryState(native);
+    if(state.busy||state.olderView||Math.abs(native.scrollHeight-native.clientHeight-native.scrollTop)>2)return false;
+    const last=chronological(rows).at(-1).source,frontier=canvasRows.at(-1).source;
+    return last.channel===frontier.channel&&last.message===frontier.message;
+  }
   async function loadHistory(dir,target=HISTORY_BATCH,trigger='gesture'){
     if(!canvasOpen||canvasMode!=='messages'||historyBusy||!canvasRows.length||(dir===lastHistoryDirection&&Date.now()-lastHistoryAt<600))return;
     if(historyEnds[dir]){historyStatus=dir==='older'?'Beginning of channel':'End of channel';scheduleCamera();return}
     if(canvasRows.length>=HISTORY_LIMIT){historyStatus='1200-message session limit';scheduleCamera();metrics.canvas.historyBlocked++;return}
     const scroller=nativeScroller();
+    if(dir==='newer'&&atObservedPresent(visibleRows(true),scroller)){historyStatus='At latest observed message';interaction('action',historyStatus);scheduleCamera();return}
     if(lastHistoryDirection&&lastHistoryDirection!==dir)metrics.canvas.historyDirectionChanges++;
     lastHistoryDirection=dir;historyStalls[dir]=0;
     lateHistory=null;historyBusy=true;historyObserved=new Map();lastHistoryAt=Date.now();const gen=historyGeneration;metrics.canvas.historyAttempts++;
@@ -2306,6 +2331,7 @@
           boundedPush(historyTrace.samples,{...range,observed:observed.length,added:n,top:native?Math.round(native.scrollTop):null,height:native?.clientHeight,scrollHeight:native?.scrollHeight,startMarker,...state,wake,elapsed:Math.round(performance.now()-historyTrace.started),visible:document.visibilityState},32);
           if(progress(n,'native-wait')){advanced=true;break}
           if(dir==='older'&&startMarker&&confirmBeginning(current)){finish('channel-beginning','Beginning of channel');return;}
+          if(dir==='newer'&&atObservedPresent(current,native)){finish('observed-present','At latest observed message');return}
           if(state.busy){historyStatus='Discord loading '+dir+' · '+batch.added+'/'+batch.target;scheduleCamera()}
           const left=Math.min(deadline,waitStart+(seenBusy?12050:driverResult==='trigger-probe-idle'?500:3000))-performance.now();if(left<=0)break;
           wake=await waitForNativeChange(native,Math.min(3000,left));
