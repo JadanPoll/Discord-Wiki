@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.24
+// @version      0.15.25
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.24', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.25', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -371,6 +371,7 @@
     .canvas-card:not(.server-card){padding-bottom:34px}.canvas-meta,.canvas-label{flex:none}.canvas-preview{font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere;display:block;flex:1;min-height:0;padding:0 3px 0 0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c6c7d1 transparent}.canvas-preview[data-scrollable="1"]{border-bottom:1px solid #d9dce3}.canvas-view[data-card-scroll="1"]{cursor:ns-resize}
     .canvas-detail{position:absolute;z-index:4;right:10px;bottom:10px;width:min(400px,calc(100% - 20px));max-height:65%;overflow:auto;padding:12px;background:#fffdfa;border:1px solid #cbd4ed;border-radius:9px;box-shadow:0 6px 30px #27364a28;user-select:text}
     .canvas-detail.has-media{width:min(680px,calc(100% - 20px));max-height:83%}.detail-image{display:block;max-width:100%;max-height:65vh;object-fit:contain;margin:8px auto;border-radius:5px}.media-thumb{float:right;width:88px;height:65px;margin:0 0 4px 7px;padding:0!important;min-height:0!important;border:1px solid #c5cbd7!important;border-radius:5px;overflow:hidden;background:#e9e7e1;position:relative}.media-thumb img{display:block;width:100%;height:100%;object-fit:contain}.media-thumb span{position:absolute;bottom:0;right:0;font:600 11px system-ui;background:#fffdfa;color:#344155;padding:2px 3px}.embed-preview{display:block;font-weight:650;color:#395279;margin:3px 0;white-space:normal}.embed-description{display:block;color:#425065;font-size:14px;line-height:1.4;font-weight:400;white-space:pre-wrap}
+    .canvas-detail.forum-discussion{width:min(540px,calc(100% - 20px));max-height:85%;touch-action:pan-y;overscroll-behavior:contain}.forum-discussion-head{position:sticky;top:-12px;z-index:1;background:#fffdfa;padding:8px 0;border-bottom:1px solid #ded9d0}.forum-discussion-message{padding:9px 0;border-bottom:1px solid #e3ded5}.forum-discussion-message:last-child{border-bottom:0}
     .canvas-detail p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:8px 0}
     .canvas-detail .row{margin:4px 0}
     .canvas-day{position:absolute;font-size:12px;color:#687689;font-weight:650;white-space:nowrap}
@@ -788,7 +789,7 @@
   const routeKey=()=>channelRoute()?.slice(1,3).join('/')||'';
   let exploration=null,explorationLoading='',explorationTimer=0,explorationWriteTimer=0,explorationWriteQueue=Promise.resolve(),collapsedSeen=0,showPreviouslySeen=false;
   let forumRows=[],forumSignature='',entryDecision='none',entryRoute='',entryContextRun=0;
-  const forumCache=new Map();let forumBusy=false,forumStatus='',forumNavRun=0,forumTrace=null,forumLastLoad=0;
+  const forumCache=new Map();let forumBusy=false,forumStatus='',forumNavRun=0,forumTrace=null,forumLastLoad=0,inlinePost=null;
   const explorationCache=new Map();
   let inertiaFrame=0,velocity={x:0,y:0},lastMotion=0;const PAN_GAIN=1.85,PINCH_GAIN=1.65,FRICTION_MS=245;
   const encountered=new Map();let encounteredChannel='';
@@ -809,7 +810,7 @@
   const detail=el('section',undefined,canvas);detail.className='canvas-detail';detail.hidden=true;
   const forumMore=btn(canvasHead,'More posts',()=>loadForumMore(30));forumMore.hidden=true;
   const navigationFallback=el('a','Open in new tab',canvasHead);navigationFallback.target='_blank';navigationFallback.rel='noopener noreferrer';navigationFallback.hidden=true;navigationFallback.style.cssText='font-size:12px;color:#4663b5';navigationFallback.title='Native navigation unavailable; preserve this tab and open the destination separately';
-  window.addEventListener('click',e=>{if(!canvasOpen||detail.hidden||e.composedPath().includes(detail)||e.composedPath().includes(noteEditor))return;detail.hidden=true},true);
+  window.addEventListener('click',e=>{if(!canvasOpen||detail.hidden||inlinePost||e.composedPath().includes(detail)||e.composedPath().includes(noteEditor))return;detail.hidden=true},true);
   forumBack.addEventListener('click',e=>{e.preventDefault();navigateDiscord(forumBack.href)});
   // The two human actions share one message identity and one local record.
   // A real document textarea, not a shadow-retargeted event target. Discord's
@@ -961,7 +962,7 @@
     layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;if(canvasOpen)positionCanvas()});
   }
   function positionCanvas(){
-    if(!canvasOpen)return;
+    if(!canvasOpen||inlinePost)return;
     const nodes=layoutNodes();observeLayout(nodes);
     const r=nodes.main?.getBoundingClientRect(),side=nodes.sidebar?.getBoundingClientRect();
     const hasSidebar=side&&side.width>20&&side.right>0&&side.right<innerWidth-200;
@@ -1238,8 +1239,8 @@
     const boundary=historyEnds.older?'Beginning of channel':historyBusy?historyStatus:lateHistory&&historyStatus.includes('Discord still loading')?'Discord still loading · watching for messages':historyStalls.older&&lastHistoryDirection==='older'?(historyStatus||'Older history paused'):'';
     historyBoundary.hidden=!(atTop&&boundary);historyBoundary.textContent=boundary;updateOverviewCursor();
     const thread=forumThreadRoute();forumBack.hidden=!(canvasMode==='messages'&&thread);if(thread)forumBack.href='https://discord.com/channels/'+thread[1]+'/'+thread[2];
-    forumMore.hidden=canvasMode!=='posts'||forumBusy||forumRows.length>=300;
-    updateResume();if(canvasMode==='messages'){scheduleExploration();maybePrefetchHistory()}else if(canvasMode==='posts'&&prefetchIntent==='newer'){prefetchIntent='';if(!forumBusy&&(canvasSize.h*camera.z<=canvasView.clientHeight||nearHistoryEdge('newer',camera.y,canvasSize.h*camera.z,canvasView.clientHeight)))loadForumMore(30)}
+    forumMore.hidden=canvasMode!=='posts'||!!inlinePost||forumBusy||forumRows.length>=300;
+    updateResume();if(canvasMode==='messages'){scheduleExploration();maybePrefetchHistory()}else if(canvasMode==='posts'&&!inlinePost&&prefetchIntent==='newer'){prefetchIntent='';if(!forumBusy&&(canvasSize.h*camera.z<=canvasView.clientHeight||nearHistoryEdge('newer',camera.y,canvasSize.h*camera.z,canvasView.clientHeight)))loadForumMore(30)}
   }
   function scheduleCamera(){if(!canvasFrame)canvasFrame=requestAnimationFrame(applyCamera)}
   function clampScale(z){return Math.max(.025,Math.min(3.5,z))}
@@ -1280,7 +1281,7 @@
     const saved=chooseReadingView('timeline');row.scrollIntoView({block:'center'});await saved;return 'routed';
   }
   function inspectCanvas(p){
-    metrics.canvas.inspections++;detail.replaceChildren();detail.hidden=false;
+    detail.classList.remove('forum-discussion');metrics.canvas.inspections++;detail.replaceChildren();detail.hidden=false;
     const media=p.media||{images:[],embeds:[]};detail.classList.toggle('has-media',media.images.length>0);
     const head=el('div',undefined,detail);head.className='row';
     const name=el('strong',p.author||'Message',head);name.className='grow';
@@ -1514,6 +1515,7 @@
   }
   function closeCanvas(){
     if(!canvasOpen)return;
+    inlinePost=null;detail.classList.remove('forum-discussion');
     if(explorationTimer){clearTimeout(explorationTimer);explorationTimer=0}saveExploration();
     if(layoutFrame){cancelAnimationFrame(layoutFrame);layoutFrame=0}layoutObserver?.disconnect();layoutTargets=[];lastCanvasGeometry=null;
     if(canvasMode==='messages'&&canvasRows.length&&canvasChannel){
@@ -1623,11 +1625,84 @@
       preview.scrollTop=cardScrollOffsets.get(item.source.url)||0;
       preview.addEventListener('scroll',()=>cardScrollOffsets.set(item.source.url,preview.scrollTop),{passive:true});
       preview.addEventListener('scroll',measure,{passive:true});requestAnimationFrame(measure);
-      const activate=()=>{if(Date.now()<suppressUntil)return;navigateDiscord(item.openURL,{postId:item.id})};
+      const activate=()=>{if(Date.now()<suppressUntil)return;openInlinePost(item).catch(e=>fail('inline-post',e))};
       card.addEventListener('click',activate);card.addEventListener('keydown',e=>{if(e.target===card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();activate()}});
     }
     canvasSize={w:1584,h:Math.max(194,Math.ceil(rows.length/5)*sy+4)};world.style.width=canvasSize.w+'px';world.style.height=canvasSize.h+'px';
     scheduleCamera();
+  }
+  // Keep the forum grid in place while Discord opens the selected thread
+  // underneath. Read only the matching native message rows; never create a
+  // second Discord client, request messages directly or move React-owned DOM.
+  function inlineRouteMatches(path,p=inlinePost){
+    if(!p)return false;
+    const t=forumThreadRoute(path),r=channelRoute(path);
+    return !!r&&r[1]===p.guild&&(t?t[2]===p.parent&&t[3]===p.item.id:r[2]===p.item.id);
+  }
+  function inlineParentMatches(path,p=inlinePost){
+    return !!p&&!forumThreadRoute(path)&&effectiveRoute(path)===p.guild+'/'+p.parent;
+  }
+  function finishInlinePost(p){
+    if(inlinePost!==p)return;
+    inlinePost=null;detail.hidden=true;detail.classList.remove('forum-discussion');navigationFallback.hidden=true;
+    const n=forumScroller();if(n&&Number.isFinite(p.scrollTop))n.scrollTop=p.scrollTop;
+    scheduleLayout();scheduleScan();scheduleCamera();record('forum-inline-close');
+  }
+  async function closeInlinePost(){
+    const p=inlinePost;if(!p||p.closing)return false;
+    if(inlineParentMatches(location.pathname,p)&&!p.opening){finishInlinePost(p);return true}
+    if(p.opening){p.status.textContent='Opening discussion · close when it arrives';return false}
+    p.closing=true;p.status.textContent='Returning to forum…';
+    const ok=await navigateDiscord('/channels/'+p.guild+'/'+p.parent);
+    if(inlinePost!==p)return true;
+    p.closing=false;
+    if(ok&&inlineParentMatches(location.pathname,p)){finishInlinePost(p);return true}
+    p.status.textContent='Could not return automatically. Select the forum channel in the sidebar.';
+    return false;
+  }
+  function updateInlinePost(rows){
+    const p=inlinePost;if(!p||p.closing||!inlineRouteMatches(location.pathname,p))return;
+    const matching=chronological(rows.filter(x=>x.source.guild===p.guild&&x.source.channel===p.item.id));
+    if(!matching.length){if(!p.rows.length)p.status.textContent='Waiting for native discussion…';return}
+    const sig=matching.map(x=>[x.source.message,x.text,x.author,x.attachments,x.media?.images?.map(i=>i.url).join(',')].join('|')).join('\n');
+    if(sig===p.signature)return;
+    p.signature=sig;p.rows=matching;
+    const top=detail.scrollTop;p.body.replaceChildren();
+    for(const msg of matching){
+      const block=el('div',undefined,p.body);block.className='forum-discussion-message';
+      const heading=el('div',undefined,block);heading.className='row';
+      el('strong',msg.author||'Message',heading).className='grow';
+      el('span',msg.timestamp||'',heading).className='muted';
+      if(msg.reply)el('p','Reply: '+msg.reply,block).className='muted';
+      el('p',msg.text||'(No rendered text)',block);
+      for(const embed of msg.media?.embeds||[]){if(embed.title)el('strong',embed.title,block);if(embed.description)el('p',embed.description,block)}
+      for(const image of msg.media?.images||[]){const img=el('img',undefined,block);img.className='detail-image';img.alt=image.alt||'Attachment';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=image.url;img.addEventListener('error',()=>img.replaceWith(el('p','Image unavailable · open thread')),{once:true})}
+      if(msg.attachments&&!msg.media?.images?.length)el('div','Attachments · open thread to view',block).className='muted';
+      addMarkControls(el('div',undefined,block),msg);
+    }
+    p.status.textContent=matching.length+' loaded messages · open Timeline for more';
+    detail.scrollTop=top;metrics.canvas.inlinePostMessages=(metrics.canvas.inlinePostMessages||0)+matching.length;
+  }
+  async function openInlinePost(item){
+    if(!canvasOpen||canvasMode!=='posts')return;
+    if(inlinePost){if(inlinePost.item.id===item.id){await closeInlinePost();return}if(!await closeInlinePost())return}
+    const r=channelRoute();if(!r||!nativeForumIndex())return;
+    // Cancel an in-flight forum acquisition, not the retained forum cards.
+    historyGeneration++;forumBusy=false;stopInertia();prefetchIntent='';
+    const p={item,guild:r[1],parent:r[2],scrollTop:forumScroller()?.scrollTop,opening:true,closing:false,signature:'',rows:[]};inlinePost=p;
+    detail.replaceChildren();detail.classList.remove('has-media');detail.classList.add('forum-discussion');detail.hidden=false;detail.scrollTop=0;
+    const head=el('div',undefined,detail);head.className='forum-discussion-head';
+    const actions=el('div',undefined,head);actions.className='row';el('strong',item.title,actions).className='grow';
+    btn(actions,'Close',()=>closeInlinePost());btn(actions,'Timeline',async()=>{if(inlineRouteMatches(location.pathname,p))await chooseReadingView('timeline');else p.status.textContent='Thread not loaded. Use its original link.'});
+    const original=el('a','Open original',head);original.href=item.openURL;original.target='_blank';original.rel='noopener noreferrer';
+    p.status=el('div','Opening discussion…',head);p.status.className='muted';p.status.setAttribute('role','status');
+    p.body=el('div',undefined,detail);el('p',item.text||'Waiting for native discussion…',p.body);
+    metrics.canvas.inlinePostOpens=(metrics.canvas.inlinePostOpens||0)+1;scheduleCamera();record('forum-inline-open');
+    const ok=await navigateDiscord(item.openURL,{postId:item.id});
+    if(inlinePost!==p)return;
+    p.opening=false;
+    if(ok&&inlineRouteMatches(location.pathname,p)){updateInlinePost(visibleRows(true));scheduleScan()}
+    else if(!inlineRouteMatches(location.pathname,p)){p.status.textContent='Native post did not open. Use Open original or close.';noteFallback('forum inline','native thread unavailable','original link')}
   }
   function mergePostWindows(old,window,limit=300){
     const out=[...old],index=new Map(out.map((x,i)=>[x.id,i]));
@@ -1653,7 +1728,7 @@
     const rows=mergeForumPosts(live);if(forumSignature!==forumRowsSignature(rows)){renderForumPosts(rows);constrainCamera();scheduleCamera()}return rows;
   }
   async function loadForumMore(target=30){
-    if(forumBusy||!canvasOpen||canvasMode!=='posts'||forumRows.length>=300||Date.now()-forumLastLoad<600)return;
+    if(inlinePost||forumBusy||!canvasOpen||canvasMode!=='posts'||forumRows.length>=300||Date.now()-forumLastLoad<600)return;
     forumBusy=true;forumLastLoad=Date.now();const route=routeKey(),gen=historyGeneration,initial=forumRows.length;
     const active=()=>gen===historyGeneration&&canvasOpen&&canvasMode==='posts'&&routeKey()===route;
     const trace=forumTrace={initial,target,steps:[],events:0,stop:'running',added:0};
@@ -1735,15 +1810,15 @@
   function consumeHistoryEdge(){
     if(edgeTravel<=65||!edgeDirection)return false;
     const dir=edgeDirection;edgeTravel=0;edgeDirection='';prefetchIntent='';
-    if(canvasMode==='posts'){if(dir==='newer'&&!forumBusy){loadForumMore(30);return true}return false}
+    if(canvasMode==='posts'){if(dir==='newer'&&!inlinePost&&!forumBusy){loadForumMore(30);return true}return false}
     if(dir==='newer'&&collapsedSeen){showPreviouslySeen=true;renderCanvas();constrainCamera();scheduleCamera();return true}
     if(historyBusy){if(dir!==lastHistoryDirection){queuedHistoryDirection=dir;historyHandoff=true;metrics.canvas.historyDirectionHandoffs++}return false}
     loadHistory(dir);return true;
   }
-  function nearHistoryEdge(dir,y,extent,height){
+  function nearHistoryEdge(dir,y,extent,height,lead=1.5){
     if(!height||extent<=height)return false;
     const distance=dir==='older'?-y:y-(height-extent);
-    return distance<=height*1.5;
+    return distance<=height*lead;
   }
   function maybePrefetchHistory(){
     const dir=prefetchIntent;prefetchIntent='';
@@ -1752,7 +1827,7 @@
     // A real pan toward an edge authorizes at most one speculative batch
     // per distinct frontier. Never chain loads while the user is stationary.
     if(dir==='newer'&&collapsedSeen)return;
-    if(!nearHistoryEdge(dir,camera.y,canvasSize.h*camera.z,canvasView.clientHeight))return;
+    if(!nearHistoryEdge(dir,camera.y,canvasSize.h*camera.z,canvasView.clientHeight,4))return;
     if(dir===lastHistoryDirection&&Date.now()-lastHistoryAt<600)return;
     const id=(dir==='older'?canvasRows[0]:canvasRows.at(-1)).source.message,key=routeKey()+'/'+id;
     if(prefetchFrontiers[dir]===key)return;
@@ -1888,7 +1963,7 @@
     if(Math.abs(target-top)<3)target=dir==='older'?Math.min(hi,lo+16):Math.max(lo,hi-16);
     return {lo,hi,target,first:Math.round(first),last:Math.round(last)};
   }
-  async function driveNativeHistory(dir,active,trace,deadline=Infinity,rearm=false){
+  async function driveNativeHistory(dir,active,trace,deadline=Infinity,rearm=false,earlyProbe=true){
     // Move in overlapping viewport-sized steps rather than skipping an entire
     // virtualized list. Stop on evidence of progress or native loading.
     let n=nativeScroller();if(!n)return 'scroller-missing';
@@ -1939,6 +2014,15 @@
       const candidates=historyCandidates([...historyObserved.values()],dir);
       if(candidates.older.length+candidates.gap.length+candidates.newer.length){metrics.canvas.historyDriverProgress++;return 'new-window'}
       if(nativeHistoryState(current).busy)return 'native-loading';
+      // The live trace repeatedly traversed the same mounted records from
+      // 1222 to 0 in 118px steps before a successful neutral rearm. Probe
+      // once beyond the mounted frontier, then rearm early if idle.
+      // Do not shorten observation after the rearm itself.
+      const neutral=earlyProbe&&!rearm&&current===n&&neutralHistoryPosition(current,dir);
+      if(neutral&&after&&after.scrollHeight===before.scrollHeight&&(dir==='older'?after.top<=neutral.first-18:after.top+after.height>=neutral.last+18)){
+        metrics.canvas.historyEarlyProbes=(metrics.canvas.historyEarlyProbes||0)+1;
+        return 'trigger-probe-idle';
+      }
       const liveEdge=current?dir==='older'?0:Math.max(0,current.scrollHeight-current.clientHeight):null;
       if(current&&Math.abs(current.scrollTop-liveEdge)<2)return 'edge-reached';
       if(current===n&&Math.abs(n.scrollTop-before.top)<2&&Math.abs(target-before.top)>2&&Math.abs(after.scrollHeight-before.scrollHeight)<2)return 'scroll-not-moving';
@@ -2134,7 +2218,8 @@
         if(performance.now()>=deadline){finish('time-budget','drag for more');return}
         if(dir==='older'&&confirmBeginning(visibleRows(true))){finish('channel-beginning','Beginning of channel');return}
         historyStatus='Loading '+dir+' · '+batch.added+'/'+batch.target+' messages';scheduleCamera();
-        const driverResult=await driveNativeHistory(dir,active,historyTrace,deadline,rearmNext);
+        const beforeFrontier=(dir==='older'?canvasRows[0]:canvasRows.at(-1))?.source.message;
+        const driverResult=await driveNativeHistory(dir,active,historyTrace,deadline,rearmNext,beforeFrontier!==recoveredFrontier);
         rearmNext=false;
         if(!active())return;
         historyTrace.driverResult=driverResult;
@@ -2161,7 +2246,7 @@
           if(progress(n,'native-wait')){advanced=true;break}
           if(dir==='older'&&startMarker&&confirmBeginning(current)){finish('channel-beginning','Beginning of channel');return;}
           if(state.busy){historyStatus='Discord loading '+dir+' · '+batch.added+'/'+batch.target;scheduleCamera()}
-          const left=Math.min(deadline,waitStart+(seenBusy?12050:3000))-performance.now();if(left<=0)break;
+          const left=Math.min(deadline,waitStart+(seenBusy?12050:driverResult==='trigger-probe-idle'?500:3000))-performance.now();if(left<=0)break;
           wake=await waitForNativeChange(native,Math.min(3000,left));
           if(wake==='mutation')metrics.canvas.historyMutationWakes=(metrics.canvas.historyMutationWakes||0)+1;
         }
@@ -2171,7 +2256,7 @@
         // a render. Wait above, then allow one re-drive, not a retry loop.
         const pending=nativeHistoryState(nativeScroller()).busy;
         const frontier=(dir==='older'?canvasRows[0]:canvasRows.at(-1))?.source.message;
-        if(!pending&&nativeScroller()&&['scroll-not-moving','edge-reached','step-budget','native-loading','already-loading','loading-after-rearm'].includes(driverResult)&&frontier&&frontier!==recoveredFrontier&&deadline-performance.now()>2500){
+        if(!pending&&nativeScroller()&&['trigger-probe-idle','scroll-not-moving','edge-reached','step-budget','native-loading','already-loading','loading-after-rearm'].includes(driverResult)&&frontier&&frontier!==recoveredFrontier&&deadline-performance.now()>2500){
           recoveredFrontier=frontier;batch.recoveryAttempts++;metrics.canvas.historyRecoveryAttempts++;rearmNext=true;recoveryInFlight=true;
           historyStatus='Repositioning history · '+batch.added+'/'+batch.target;noteFallback('history loading',driverResult,'source-derived neutral-region rearm');record('history-recovery',dir);scheduleCamera();continue;
         }
@@ -2246,7 +2331,7 @@
   canvasView.addEventListener('click',e=>{if(Date.now()<suppressUntil){e.preventDefault();e.stopPropagation()}},true);
   canvasView.addEventListener('wheel',e=>{e.preventDefault();const r=canvasView.getBoundingClientRect();if(e.ctrlKey||e.metaKey)zoomCanvas(camera.z*Math.exp(-Math.max(-110,Math.min(110,e.deltaY))*.015),e.clientX-r.left,e.clientY-r.top);else{const unit=e.deltaMode===1?16:e.deltaMode===2?canvasView.clientHeight:1;const preview=cardForGesture(e.target);if(preview&&Math.abs(e.deltaY)>Math.abs(e.deltaX)&&canScrollCard(preview.scrollTop,preview.scrollHeight,preview.clientHeight,-e.deltaY)){stopInertia();metrics.canvas.cardScrolls++;scrollCard(preview,e.deltaY*unit/camera.z);return}stopInertia();trackHistoryEdge(-e.deltaY*unit*1.65);camera.x-=e.deltaX*unit*1.65;camera.y-=e.deltaY*unit*1.65;constrainCamera();consumeHistoryEdge();metrics.canvas.pans++;scheduleCamera()}},{passive:false});
   window.addEventListener('resize',()=>{if(canvasOpen)positionCanvas()});
-  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&canvasOpen){if(!noteEditor.hidden){closeNoteEditor()}else if(!detail.hidden)detail.hidden=true;else if(canvasMode==='servers')restoreReading();else chooseReadingView('timeline').catch(err=>fail('reading-view',err))}});
+  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&canvasOpen){if(!noteEditor.hidden){closeNoteEditor()}else if(inlinePost)closeInlinePost().catch(err=>fail('inline-post-close',err));else if(!detail.hidden)detail.hidden=true;else if(canvasMode==='servers')restoreReading();else chooseReadingView('timeline').catch(err=>fail('reading-view',err))}});
   function stage(rows,origin='selection'){
     if(!rows.length||rows.length>100||rows.reduce((n,p)=>n+p.text.length,0)>60000)throw Error('Select up to 100 messages / 60,000 characters');
     packet=rows;packetOrigin=origin;picked=rows[0].source;sourceInput.value=picked.url;
@@ -2340,7 +2425,7 @@
       const label=source&&labels.get(keyOf(source));
       if(label)node.dataset.dwLabel=label;else delete node.dataset.dwLabel;
     }
-    rememberWindow(encounteredRows);observeNativeWindow(encounteredRows);if(nativeForumIndex()&&focus&&readingView==='canvas'&&(!canvasOpen||canvasMode==='messages'||canvasMode==='posts')){const posts=readForumPosts();if(posts.length){if(!canvasOpen||canvasMode!=='posts')openCanvas('posts');else syncForumWindow(posts)}else if(canvasOpen&&canvasMode!=='posts')closeCanvas()}else if(canvasOpen&&canvasMode==='posts'&&forumThreadRoute()){openCanvas('messages')}else if(canvasOpen&&canvasMode==='messages'&&!canvasRows.length)fillMessageCanvas();
+    rememberWindow(encounteredRows);observeNativeWindow(encounteredRows);if(inlinePost&&canvasOpen&&canvasMode==='posts'){updateInlinePost(encounteredRows)}else if(nativeForumIndex()&&focus&&readingView==='canvas'&&(!canvasOpen||canvasMode==='messages'||canvasMode==='posts')){const posts=readForumPosts();if(posts.length){if(!canvasOpen||canvasMode!=='posts')openCanvas('posts');else syncForumWindow(posts)}else if(canvasOpen&&canvasMode!=='posts')closeCanvas()}else if(canvasOpen&&canvasMode==='posts'&&forumThreadRoute()){openCanvas('messages')}else if(canvasOpen&&canvasMode==='messages'&&!canvasRows.length)fillMessageCanvas();
     if(canvasOpen&&canvasMode==='messages'&&entryRoute!==routeKey()&&canvasRows.length&&!historyBusy){const id=location.pathname.split('/')[4];if(id&&encounteredRows.some(p=>p.source.message===id)){if(!canvasRows.some(p=>p.source.message===id)){canvasRows=chronological(encounteredRows);canvasSlots=[...canvasRows];renderCanvas();fitReadingWidth()}landOnExploration(routeKey())}}
     if(lateHistory)collectLateHistory(encounteredRows);
     refreshCanvasMedia(encounteredRows);
@@ -2498,7 +2583,7 @@
   document.addEventListener('mouseup',captureSelection);document.addEventListener('touchend',()=>setTimeout(captureSelection,250),{passive:true});
   let lastPath=location.pathname,queued=false;
   function scheduleScan(){if(queued)return;queued=true;setTimeout(async()=>{queued=false;try{
-    if(lastPath!==location.pathname){const previous=lastPath;lastPath=location.pathname;if(effectiveRoute(previous)!==effectiveRoute(lastPath)){metrics.navigation.channelChanges++;resetComposerIntent('route');closeCanvas();canvasChannel='';lastHistoryDirection='';lastHistoryAt=0;exploration=null;explorationLoading='';entryRoute='';entryDecision='none';showPreviouslySeen=false;canvasRows=[];canvasSlots=[];cardScrollOffsets.clear();encountered.clear();encounteredChannel='';packet=[];packetOrigin='';picked=null;sourceInput.value='';labelInput.value='';note.value='';restoreReading();await refresh();record('channel-changed')}else{metrics.navigation.messageJumps++;if(location.pathname.split('/')[4]&&canvasOpen&&canvasMode==='messages'){closeCanvas();retainedCanvases.delete(routeKey());entryRoute='';canvasRows=[];canvasSlots=[];encountered.clear();restoreReading()}record('message-jump')}}
+    if(lastPath!==location.pathname){const previous=lastPath;lastPath=location.pathname;if(inlinePost&&canvasOpen&&canvasMode==='posts'&&(inlineRouteMatches(lastPath)||inlineParentMatches(lastPath))){resetComposerIntent('route');if(inlineParentMatches(lastPath)&&!inlinePost.opening)finishInlinePost(inlinePost);record('forum-inline-route')}else if(effectiveRoute(previous)!==effectiveRoute(lastPath)){metrics.navigation.channelChanges++;resetComposerIntent('route');closeCanvas();canvasChannel='';lastHistoryDirection='';lastHistoryAt=0;exploration=null;explorationLoading='';entryRoute='';entryDecision='none';showPreviouslySeen=false;canvasRows=[];canvasSlots=[];cardScrollOffsets.clear();encountered.clear();encounteredChannel='';packet=[];packetOrigin='';picked=null;sourceInput.value='';labelInput.value='';note.value='';restoreReading();await refresh();record('channel-changed')}else{metrics.navigation.messageJumps++;if(location.pathname.split('/')[4]&&canvasOpen&&canvasMode==='messages'){closeCanvas();retainedCanvases.delete(routeKey());entryRoute='';canvasRows=[];canvasSlots=[];encountered.clear();restoreReading()}record('message-jump')}}
     annotateDOM();
   }catch(e){record('scan-failed');fail('scan',e)}},200)}
   // Native replacements can arrive anywhere under body, but unrelated
