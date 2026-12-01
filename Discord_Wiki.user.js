@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.17
+// @version      0.15.18
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.17', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.18', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -1722,8 +1722,8 @@
     if(list.clientHeight>0&&/auto|scroll|overlay/.test(getComputedStyle(list).overflowY))return list;
     for(let n=list.parentElement;n&&n!==document.body;n=n.parentElement){if(/auto|scroll|overlay/.test(getComputedStyle(n).overflowY)&&n.clientHeight>0&&n.scrollHeight>n.clientHeight+2)return n}return null;
   }
-  function syncForumWindow(){
-    const rows=mergeForumPosts(readForumPosts());if(forumSignature!==forumRowsSignature(rows)){renderForumPosts(rows);constrainCamera();scheduleCamera()}return rows;
+  function syncForumWindow(live=readForumPosts()){
+    const rows=mergeForumPosts(live);if(forumSignature!==forumRowsSignature(rows)){renderForumPosts(rows);constrainCamera();scheduleCamera()}return rows;
   }
   async function loadForumMore(target=30){
     if(forumBusy||!canvasOpen||canvasMode!=='posts'||forumRows.length>=300||Date.now()-forumLastLoad<600)return;
@@ -1741,11 +1741,18 @@
         // A previous attempt may already be at the native edge. Re-arm once.
         let to=Math.min(max,before+Math.max(60,n.clientHeight*.65));
         if(max>4&&max-before<2&&!rearmed){to=Math.max(0,max-Math.max(60,n.clientHeight*.8));rearmed=true}
-        n.scrollTop=to;
-        await navWait(250);if(!active())return;syncForumWindow();
+        // At a stationary edge, wait for a new post window instead of
+        // repeatedly assigning the identical scrollTop and scraping.
+        const stationary=Math.abs(to-before)<2;
+        if(!stationary)n.scrollTop=to;
+        const wait=stationary?Math.min(4000,deadline-performance.now(),stagnantAt===null?4000:Math.max(0,4000-(performance.now()-stagnantAt))):250;
+        const wake=await waitForNativeChange(n,wait,'[data-list-item-id^="forum-channel-list-"],[class*="loadingPlaceholder_"],[class*="skeleton_"],[role="progressbar"]');
+        if(!active())return;
+        const live=readForumPosts();syncForumWindow(live);
         const next=forumScroller(),after=next?.scrollTop??null,newHeight=next?.scrollHeight??null;
         const added=forumRows.length-count;
-        boundedPush(trace.steps,{before,to,after,height,newHeight,client:n.clientHeight,added,live:readForumPosts().length,events:trace.events},30);
+        boundedPush(trace.steps,{before,to,after,height,newHeight,client:n.clientHeight,added,live:live.length,events:trace.events,wake},30);
+        if(stationary&&!added&&newHeight===height&&Math.abs((after??before)-before)<2&&wake==='deadline'){trace.stop='no-new-window';break}
         if(added||Math.abs((after??before)-before)>2||newHeight!==height){stagnantAt=null;continue}
         if(stagnantAt===null)stagnantAt=performance.now();
         if(performance.now()-stagnantAt>=4000){trace.stop='no-new-window';break}
@@ -1890,6 +1897,22 @@
     const target=Math.max(0,Math.min(max,dir==='older'?run[0]:run[1]-height));
     return (dir==='older'?top-target:target-top)>Math.max(60,height*.8)?target:null;
   }
+  // Wait for a relevant native list mutation, not an arbitrary UI animation.
+  // The timer is a bounded observation deadline, not a repeated scrape.
+  const HISTORY_SIGNAL=PACKET_ROW+', [class*="loadingMore_"],[class*="loadingPlaceholder_"],[class*="skeleton_"],[role="progressbar"],[aria-busy="true"],[data-list-id="chat-messages"]';
+  function waitForNativeChange(root,ms,selector=HISTORY_SIGNAL){
+    if(!root||ms<=0)return Promise.resolve('deadline');
+    return new Promise(resolve=>{
+      let timer;
+      const finish=reason=>{observer.disconnect();clearTimeout(timer);resolve(reason)};
+      const relevant=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+      const observer=new MutationObserver(records=>{
+        if(records.some(m=>m.type==='attributes'||[...m.addedNodes,...m.removedNodes].some(relevant)))finish('mutation');
+      });
+      observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-busy']});
+      timer=setTimeout(()=>finish('deadline'),ms);
+    });
+  }
   function nextNativeScroll(top,max,height,dir){
     const step=Math.max(60,Math.round(height*.8));
     return Math.max(0,Math.min(max,top+(dir==='older'?-step:step)));
@@ -1897,7 +1920,6 @@
   async function driveNativeHistory(dir,active,trace,deadline=Infinity){
     // Move in overlapping viewport-sized steps rather than skipping an entire
     // virtualized list. Stop on evidence of progress or native loading.
-    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     let n=nativeScroller();if(!n)return 'scroller-missing';
     if(nativeHistoryState(n).busy)return 'already-loading';
     let max=Math.max(0,n.scrollHeight-n.clientHeight),edge=dir==='older'?0:max;
@@ -1905,7 +1927,7 @@
       const inset=Math.min(max,Math.max(80,Math.round(n.clientHeight*1.6)));
       const before=scrollSnapshot(n);
       n.scrollTop=dir==='older'?inset:max-inset;metrics.canvas.historyRearms++;trace.rearmed=true;
-      await wait(180);if(!active())return 'cancelled';
+      await waitForNativeChange(n,180);if(!active())return 'cancelled';
       rememberWindow(visibleRows(true));
       boundedPush(trace.driverSteps,{kind:'rearm',before,after:scrollSnapshot(n),range:historyRange(visibleRows(true))},14);
       if(nativeHistoryState(nativeScroller()).busy)return 'loading-after-rearm';
@@ -1916,7 +1938,7 @@
     if(nativeStoreRoute===routeKey()&&nativeStoreState.completeTextWindow){
       const before=scrollSnapshot(n);
       n.scrollTop=edge;metrics.canvas.historyDriverSteps++;
-      await wait(140);if(!active())return 'cancelled';
+      await waitForNativeChange(n,140);if(!active())return 'cancelled';
       rememberWindow(visibleRows(true));
       boundedPush(trace.driverSteps,{kind:'store-edge',before,after:scrollSnapshot(nativeScroller()),store:nativeStoreState},14);
       const candidates=historyCandidates([...historyObserved.values()],dir);
@@ -1935,7 +1957,7 @@
       const mounted=mountedScrollTarget(n,dir),target=mounted??nextNativeScroll(n.scrollTop,max,n.clientHeight,dir);
       if(mounted!==null)metrics.canvas.mountedJumps=(metrics.canvas.mountedJumps||0)+1;
       n.scrollTop=target;metrics.canvas.historyDriverSteps++;
-      await wait(140);if(!active())return 'cancelled';
+      await waitForNativeChange(n,140);if(!active())return 'cancelled';
       const rows=visibleRows(true);rememberWindow(rows);
       const current=nativeScroller(),after=scrollSnapshot(current),range=historyRange(rows);
       if(current===n)movement+=Math.max(0,dir==='older'?before.top-after.top:after.top-before.top);
@@ -2183,23 +2205,25 @@
         if(driverResult==='step-budget'||driverResult==='time-budget'){
           finish(driverResult,'drag for more');return;
         }
-        // Preserve the proven native loading wait for each incomplete window,
-        // but spend at most the remaining logical batch time.
-        const waitStart=performance.now();let seenBusy=nativeHistoryState(nativeScroller()).busy,advanced=false;
-        for(const delay of [200,350,600,900,1000,1500,2000,2500,3000]){
-          const left=deadline-performance.now();if(left<=0)break;
-          await new Promise(resolve=>setTimeout(resolve,Math.min(delay,left)));
+        // Examine immediately, then wake on relevant native DOM changes.
+        // Keep the previous idle and loading observation budgets, including
+        // a deadline sample for changes that do not emit a matching mutation.
+        const waitStart=performance.now();let seenBusy=nativeHistoryState(nativeScroller()).busy,advanced=false,wake='initial';
+        while(active()){
           if(!active())return;
           const current=visibleRows(true),native=nativeScroller();rememberWindow(current);
           const observed=[...historyObserved.values()],range=historyRange(current),startMarker=nativeStartMarker(native),state=nativeHistoryState(native);
           seenBusy=seenBusy||state.busy;traceHistoryResources(historyTrace);
           const n=integrateHistory(observed,dir,remaining());metrics.canvas.historyObserved+=observed.length;
-          boundedPush(historyTrace.samples,{...range,observed:observed.length,added:n,top:native?Math.round(native.scrollTop):null,height:native?.clientHeight,scrollHeight:native?.scrollHeight,startMarker,...state,elapsed:Math.round(performance.now()-historyTrace.started),visible:document.visibilityState},32);
+          boundedPush(historyTrace.samples,{...range,observed:observed.length,added:n,top:native?Math.round(native.scrollTop):null,height:native?.clientHeight,scrollHeight:native?.scrollHeight,startMarker,...state,wake,elapsed:Math.round(performance.now()-historyTrace.started),visible:document.visibilityState},32);
           if(progress(n,'native-wait')){advanced=true;break}
           if(dir==='older'&&startMarker&&confirmBeginning(current)){finish('channel-beginning','Beginning of channel');return;}
           if(state.busy){historyStatus='Discord loading '+dir+' · '+batch.added+'/'+batch.target;scheduleCamera()}
-          if(performance.now()-waitStart>=3000&&!seenBusy)break;
+          const left=Math.min(deadline,waitStart+(seenBusy?12050:3000))-performance.now();if(left<=0)break;
+          wake=await waitForNativeChange(native,Math.min(3000,left));
+          if(wake==='mutation')metrics.canvas.historyMutationWakes=(metrics.canvas.historyMutationWakes||0)+1;
         }
+        if(!active())return;
         if(advanced)continue;
         // A native list can temporarily restore its scroll anchor during
         // a render. Wait above, then allow one re-drive, not a retry loop.
@@ -2372,7 +2396,7 @@
       const label=source&&labels.get(keyOf(source));
       if(label)node.dataset.dwLabel=label;else delete node.dataset.dwLabel;
     }
-    rememberWindow(encounteredRows);observeNativeWindow(encounteredRows);if(nativeForumIndex()&&focus&&readingView==='canvas'&&(!canvasOpen||canvasMode==='messages'||canvasMode==='posts')){const posts=readForumPosts();if(posts.length){if(!canvasOpen||canvasMode!=='posts')openCanvas('posts');else syncForumWindow()}else if(canvasOpen&&canvasMode!=='posts')closeCanvas()}else if(canvasOpen&&canvasMode==='posts'&&forumThreadRoute()){openCanvas('messages')}else if(canvasOpen&&canvasMode==='messages'&&!canvasRows.length)fillMessageCanvas();
+    rememberWindow(encounteredRows);observeNativeWindow(encounteredRows);if(nativeForumIndex()&&focus&&readingView==='canvas'&&(!canvasOpen||canvasMode==='messages'||canvasMode==='posts')){const posts=readForumPosts();if(posts.length){if(!canvasOpen||canvasMode!=='posts')openCanvas('posts');else syncForumWindow(posts)}else if(canvasOpen&&canvasMode!=='posts')closeCanvas()}else if(canvasOpen&&canvasMode==='posts'&&forumThreadRoute()){openCanvas('messages')}else if(canvasOpen&&canvasMode==='messages'&&!canvasRows.length)fillMessageCanvas();
     if(canvasOpen&&canvasMode==='messages'&&entryRoute!==routeKey()&&canvasRows.length&&!historyBusy){const id=location.pathname.split('/')[4];if(id&&encounteredRows.some(p=>p.source.message===id)){if(!canvasRows.some(p=>p.source.message===id)){canvasRows=chronological(encounteredRows);canvasSlots=[...canvasRows];renderCanvas();fitReadingWidth()}landOnExploration(routeKey())}}
     if(lateHistory)collectLateHistory(encounteredRows);
     refreshCanvasMedia(encounteredRows);
