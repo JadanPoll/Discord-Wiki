@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.27
+// @version      0.15.28
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.27', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.28', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -1712,11 +1712,11 @@
     detail.scrollTop=top;metrics.canvas.inlinePostMessages=(metrics.canvas.inlinePostMessages||0)+matching.length;
   }
   async function openInlinePost(item){
-    if(!canvasOpen||canvasMode!=='posts')return;
-    if(inlinePost){if(inlinePost.item.id===item.id){await closeInlinePost();return}if(!await closeInlinePost())return}
-    const r=channelRoute();if(!r||!nativeForumIndex())return;
+    if(!canvasOpen||canvasMode!=='posts'){interaction('action','Post tap ignored · not in forum');return}
+    if(inlinePost){if(inlinePost.item.id===item.id){await closeInlinePost();return}if(!await closeInlinePost()){interaction('action','Post selection deferred · current discussion busy');return}}
+    const r=channelRoute();if(!r||!nativeForumIndex()){interaction('action','Post unavailable · native forum missing');return}
     // Cancel an in-flight forum acquisition, not the retained forum cards.
-    if(forumBusy)record('forum-load-interrupted','post selected');historyGeneration++;forumBusy=false;stopInertia();prefetchIntent='';interaction('action','Open discussion');
+    if(forumBusy){record('forum-load-interrupted','post selected');forumStatus='Loading paused · post selected'}historyGeneration++;forumBusy=false;stopInertia();prefetchIntent='';interaction('action','Open discussion');
     const p={item,guild:r[1],parent:r[2],scrollTop:forumScroller()?.scrollTop,opening:true,closing:false,signature:'',rows:[]};inlinePost=p;
     detail.replaceChildren();detail.classList.remove('has-media');detail.classList.add('forum-discussion');detail.hidden=false;detail.scrollTop=0;
     const head=el('div',undefined,detail);head.className='forum-discussion-head';
@@ -1763,7 +1763,8 @@
   }
   async function loadForumMore(target=30){
     if(inlinePost||forumBusy||!canvasOpen||canvasMode!=='posts'||forumRows.length>=300||Date.now()-forumLastLoad<600)return;
-    forumBusy=true;forumLastLoad=Date.now();const route=routeKey(),gen=historyGeneration,initial=forumRows.length;
+    forumBusy=true;forumLastLoad=Date.now();const route=routeKey(),gen=historyGeneration,initial=forumCache.get(route)?.length??forumRows.length;
+    const acquired=()=>forumCache.get(route)?.length??forumRows.length;
     const active=()=>gen===historyGeneration&&canvasOpen&&canvasMode==='posts'&&routeKey()===route;
     const trace=forumTrace={initial,target,steps:[],events:0,stop:'running',added:0};
     const listener=e=>{if(e.target===forumScroller())trace.events++};
@@ -1771,10 +1772,10 @@
     const deadline=performance.now()+20000;let stagnantAt=null,rearmed=false;
     forumStatus='Loading posts…';interaction('action','Load more posts · native list');scheduleCamera();metrics.canvas.forumBatches++;
     try{
-      for(let i=0;i<80&&active()&&performance.now()<deadline&&forumRows.length-initial<target&&forumRows.length<300;i++){
+      for(let i=0;i<80&&active()&&performance.now()<deadline&&acquired()-initial<target&&acquired()<300;i++){
         if(pointers.size){await navWait(100);continue}
         const n=forumScroller();if(!n){trace.stop='scroller-unavailable';break}
-        const before=n.scrollTop,height=n.scrollHeight,count=forumRows.length,max=Math.max(0,height-n.clientHeight);
+        const before=n.scrollTop,height=n.scrollHeight,count=acquired(),max=Math.max(0,height-n.clientHeight);
         // A previous attempt may already be at the native edge. Re-arm once.
         let to=Math.min(max,before+Math.max(60,n.clientHeight*.65));
         if(max>4&&max-before<2&&!rearmed){to=Math.max(0,max-Math.max(60,n.clientHeight*.8));rearmed=true}
@@ -1795,9 +1796,10 @@
         if(performance.now()-stagnantAt>=4000){trace.stop='no-new-window';break}
       }
       if(active()){
-        const added=(forumCache.get(route)?.length||forumRows.length)-initial;trace.added=added;metrics.canvas.forumAdded+=added;interaction('action','Posts loaded · +'+added+' · '+(trace.stop==='running'?'batch done':trace.stop));
-        if(trace.stop==='running')trace.stop=added>=target?'target':forumRows.length>=300?'session-limit':'budget';
-        forumStatus=(added?'+'+added+' posts · ':'')+(forumRows.length>=300?'300-post session limit':trace.stop==='target'?'Swipe down for more':trace.stop==='scroller-unavailable'?'Native forum scroller unavailable':'More posts to retry');
+        const added=acquired()-initial;trace.added=added;metrics.canvas.forumAdded+=added;
+        if(trace.stop==='running')trace.stop=added>=target?'target':acquired()>=300?'session-limit':'budget';
+        interaction('action','Posts loaded · +'+added+' · '+trace.stop);
+        forumStatus=(added?'+'+added+' posts · ':'')+(acquired()>=300?'300-post session limit':trace.stop==='target'?'Swipe down for more':trace.stop==='scroller-unavailable'?'Native forum scroller unavailable':'More posts to retry');
       }
     }catch(e){if(active()){trace.stop='error';forumStatus='Forum load failed · More posts to retry';fail('forum-history',e)}}
     finally{document.removeEventListener('scroll',listener,true);if(active()){forumBusy=false;scheduleCamera()}else trace.stop='cancelled'}
