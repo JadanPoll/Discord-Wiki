@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.10
+// @version      0.15.11
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.10', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.11', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -629,7 +629,7 @@
   btn(footer,'Copy JSON',async()=>{await copy(JSON.stringify(await latest(),null,2),'text');status('Workspace copied (links + your notes).')});
   btn(footer,'Import JSON',async()=>{const raw=prompt('Paste exported workspace JSON to merge');if(raw===null)return;await merge(normalize(JSON.parse(raw)));status('Merged workspace.')});
   // Diagnostics already has an independent persistent launcher.
-  extraReport=()=>({nativeBatch:(()=>{try{const raw=document.documentElement.getAttribute('data-dw-native-batch');return raw?JSON.parse(raw):{status:'companion-not-detected',target:100}}catch{return {status:'invalid-companion-report'}}})(),storageMode:storage,topics:Object.keys(data.topics).length,sources:Object.keys(data.sources).length,conversations:data.conversations.length,staged:packet.length,packetOrigin,stagedCharacters:packet.reduce((n,p)=>n+p.text.length,0),nativeListCount:count('[data-list-id="chat-messages"]'),nativeRowCount:count('[data-list-id="chat-messages"] > li[id^="chat-messages-"]'),storageWarning:!!warning,marks:Object.keys(data.marks).length,noteEditor:{open:!noteEditor.hidden,focused:document.activeElement===noteField},markKinds:Object.values(data.marks).reduce((a,m)=>(a[m.kind]=(a[m.kind]||0)+1,a),{}),focus,recognition:recognitionReport(),geometry:geometryReport(),canvas:{open:canvasOpen,readingView,columns:messageCols,mode:canvasMode,geometry:lastCanvasGeometry,serverCards:{folders:serverRows.filter(x=>x.folder).length,groupedMembers:serverRows.filter(x=>!x.folder&&x.folderId).length,coloredParents:canvasMode==='servers'?world.querySelectorAll('[data-folder-role="parent"]').length:null,coloredChildren:canvasMode==='servers'?world.querySelectorAll('[data-folder-role="child"]').length:null,markable:serverRows.filter(x=>x.folder?!!markSource('dw-folder:'+x.id):isId(x.id)).length,renderedControls:canvasMode==='servers'?world.querySelectorAll('.server-card .canvas-markbar').length:null},serverEntries:serverRows.length,forum:{nativeIndex:nativeForumIndex(),recognized:readForumPosts().length,displayed:canvasMode==='posts'?forumRows.length:0,trace:forumTrace},navigationDocument:{type:navigationBoot,previousExit:previousNavigation,lastIntent:lastNavigationIntent},diagnosticCopy,world:[canvasSize.w,canvasSize.h],messages:canvasRows.length,logicalBatchTarget:HISTORY_BATCH,sessionLimit:HISTORY_LIMIT,media:{cards:canvasRows.filter(p=>p.media?.images.length||p.media?.embeds.length).length},exploration:{entryDecision,known:exploration?.entry.known.size||0,overviewRegions:overviewBins.length,seen:exploration?.seen.size||0,previouslySeen:exploration?.prior.size||0,loadedPreviouslySeen:canvasRows.filter(p=>exploration?.prior.has(p.source.message)).length,collapsed:collapsedSeen,loading:!!explorationLoading},historyBusy,historyStatus,historyEnds,historyStalls,historyTrace:summarizeHistoryTrace(historyTrace),recentHistory:historyEvidence,nativeWindowEvidence,nativeScrollEvidence,lateWatch:!!lateHistory,canvasRange:dateRange(canvasRows),nativeRange:historyRange(visibleRows(true)),retainedMessages:retainedCanvas?.rows.length||0,nativeScroller:(()=>{const n=nativeScroller();return n?{top:Math.round(n.scrollTop),height:n.clientHeight,scrollHeight:n.scrollHeight}:null})(),encountered:encountered.size,zoom:Math.round(camera.z*100)/100,x:Math.round(camera.x),y:Math.round(camera.y),width:canvasView.clientWidth,height:canvasView.clientHeight},notebook:{communitiesOpen,accountGeometry,cleanNames:count('[data-dw-clean-name]'),densityCards:count('[data-dw-density]'),channelIcons:effectReport('#channels a[href^="/channels/"] [class*="iconContainer_"]'),themeBackground:getComputedStyle(document.querySelector('main[class*="chatContent_"]')||document.body).backgroundColor},effects:{reactions:effectReport('[class*="reactions_"]'),emoji:effectReport('[id^="message-content-"] img.emoji'),lowSignal:effectReport('[data-dw-low]'),avatarDecorations:effectReport('[class*="avatarDecoration_"]'),inlineLabels:count('[data-dw-label]')},indexEntries:index.children.length});
+  extraReport=()=>({nativeStore:nativeStoreState,nativeBatch:(()=>{try{const raw=document.documentElement.getAttribute('data-dw-native-batch');return raw?JSON.parse(raw):{status:'companion-not-detected',target:100}}catch{return {status:'invalid-companion-report'}}})(),storageMode:storage,topics:Object.keys(data.topics).length,sources:Object.keys(data.sources).length,conversations:data.conversations.length,staged:packet.length,packetOrigin,stagedCharacters:packet.reduce((n,p)=>n+p.text.length,0),nativeListCount:count('[data-list-id="chat-messages"]'),nativeRowCount:count('[data-list-id="chat-messages"] > li[id^="chat-messages-"]'),storageWarning:!!warning,marks:Object.keys(data.marks).length,noteEditor:{open:!noteEditor.hidden,focused:document.activeElement===noteField},markKinds:Object.values(data.marks).reduce((a,m)=>(a[m.kind]=(a[m.kind]||0)+1,a),{}),focus,recognition:recognitionReport(),geometry:geometryReport(),canvas:{open:canvasOpen,readingView,columns:messageCols,mode:canvasMode,geometry:lastCanvasGeometry,serverCards:{folders:serverRows.filter(x=>x.folder).length,groupedMembers:serverRows.filter(x=>!x.folder&&x.folderId).length,coloredParents:canvasMode==='servers'?world.querySelectorAll('[data-folder-role="parent"]').length:null,coloredChildren:canvasMode==='servers'?world.querySelectorAll('[data-folder-role="child"]').length:null,markable:serverRows.filter(x=>x.folder?!!markSource('dw-folder:'+x.id):isId(x.id)).length,renderedControls:canvasMode==='servers'?world.querySelectorAll('.server-card .canvas-markbar').length:null},serverEntries:serverRows.length,forum:{nativeIndex:nativeForumIndex(),recognized:readForumPosts().length,displayed:canvasMode==='posts'?forumRows.length:0,trace:forumTrace},navigationDocument:{type:navigationBoot,previousExit:previousNavigation,lastIntent:lastNavigationIntent},diagnosticCopy,world:[canvasSize.w,canvasSize.h],messages:canvasRows.length,logicalBatchTarget:HISTORY_BATCH,sessionLimit:HISTORY_LIMIT,media:{cards:canvasRows.filter(p=>p.media?.images.length||p.media?.embeds.length).length},exploration:{entryDecision,known:exploration?.entry.known.size||0,overviewRegions:overviewBins.length,seen:exploration?.seen.size||0,previouslySeen:exploration?.prior.size||0,loadedPreviouslySeen:canvasRows.filter(p=>exploration?.prior.has(p.source.message)).length,collapsed:collapsedSeen,loading:!!explorationLoading},historyBusy,historyStatus,historyEnds,historyStalls,historyTrace:summarizeHistoryTrace(historyTrace),recentHistory:historyEvidence,nativeWindowEvidence,nativeScrollEvidence,lateWatch:!!lateHistory,canvasRange:dateRange(canvasRows),nativeRange:historyRange(visibleRows(true)),retainedMessages:retainedCanvas?.rows.length||0,nativeScroller:(()=>{const n=nativeScroller();return n?{top:Math.round(n.scrollTop),height:n.clientHeight,scrollHeight:n.scrollHeight}:null})(),encountered:encountered.size,zoom:Math.round(camera.z*100)/100,x:Math.round(camera.x),y:Math.round(camera.y),width:canvasView.clientWidth,height:canvasView.clientHeight},notebook:{communitiesOpen,accountGeometry,cleanNames:count('[data-dw-clean-name]'),densityCards:count('[data-dw-density]'),channelIcons:effectReport('#channels a[href^="/channels/"] [class*="iconContainer_"]'),themeBackground:getComputedStyle(document.querySelector('main[class*="chatContent_"]')||document.body).backgroundColor},effects:{reactions:effectReport('[class*="reactions_"]'),emoji:effectReport('[id^="message-content-"] img.emoji'),lowSignal:effectReport('[data-dw-low]'),avatarDecorations:effectReport('[class*="avatarDecoration_"]'),inlineLabels:count('[data-dw-label]')},indexEntries:index.children.length});
 
   function forumThreadRoute(path=location.pathname){return path.match(/^\/channels\/(\d{15,22})\/(\d{15,22})\/threads\/(\d{15,22})(?:\/|$)/)}
   function channelRoute(path=location.pathname){
@@ -729,7 +729,7 @@
   // Snapshot the currently rendered window; no automatic history requests.
   let canvasOpen=false,canvasMode='messages',canvasRows=[],serverRows=[],canvasSize={w:0,h:0},canvasFrame=0;
   let canvasSlots=[],messageCols=0,historyBusy=false,historyStatus='',historyGeneration=0,edgeDirection='',edgeTravel=0,lastHistoryAt=0,lastHistoryDirection='',historyTrace=null;let historyEnds={older:false,newer:false},historyStalls={older:0,newer:0};
-  let prefetchIntent='',prefetchFrontiers={older:'',newer:''},queuedHistoryDirection='',historyHandoff=false;const HISTORY_LIMIT=1200,HISTORY_BATCH=300,HISTORY_BATCH_CYCLES=30,HISTORY_BATCH_MS=30000;
+  let prefetchIntent='',prefetchFrontiers={older:'',newer:''},queuedHistoryDirection='',historyHandoff=false;const HISTORY_LIMIT=1200,HISTORY_BATCH=100,HISTORY_BATCH_CYCLES=30,HISTORY_BATCH_MS=30000;
   let canvasChannel='',retainedCanvas=null,historyObserved=null,lateHistory=null,lastTrustedActivity=null;
   const historyEvidence=[],nativeWindowEvidence=[],nativeScrollEvidence=[];
   const scrollIdentities=new WeakMap();let scrollIdentityCounter=0,lastNativeWindow='',lastNativeScrollAt=-Infinity;
@@ -865,15 +865,49 @@
   function refreshCanvasMedia(rows){
     if(!canvasOpen||canvasMode!=='messages'||historyBusy||pointers.size||inertiaFrame||!detail.hidden||!noteEditor.hidden)return;
     const byId=new Map(rows.map(p=>[p.source.url,p])),changed=new Map();
-    for(const p of canvasRows){const q=byId.get(p.source.url);if(mediaImproved(p,q))changed.set(p.source.url,q)}
+    for(const p of canvasRows){const q=byId.get(p.source.url);if(q&&(p.nativeStore&&!q.nativeStore||mediaImproved(p,q)))changed.set(p.source.url,q)}
     if(!changed.size)return;
     const update=p=>p?(changed.get(p.source.url)||p):p;
     canvasRows=canvasRows.map(update);canvasSlots=canvasSlots.map(update);renderCanvas();scheduleCamera();
+  }
+  let nativeStoreState={status:'not-read',count:0,recognized:0,reads:0},nativeStoreReadAt=-Infinity,nativeStoreRoute='';
+  function nativeStorePackets(route,domRows){
+    const key=route[1]+'/'+route[2],now=performance.now();
+    if(key===nativeStoreRoute&&now-nativeStoreReadAt<120)return [];
+    nativeStoreRoute=key;nativeStoreReadAt=now;
+    const node=document.documentElement,attr='data-dw-native-store-result',reads=nativeStoreState.reads+1;
+    try{
+      node.removeAttribute(attr);
+      node.dispatchEvent(new Event('dw-native-store-read'));
+      const raw=node.getAttribute(attr);
+      if(!raw){nativeStoreState={status:'companion-unavailable',count:0,recognized:0,reads};return []}
+      const value=JSON.parse(raw);
+      if(value.status!=='ok'||value.channel!==route[2]||!Array.isArray(value.rows)){
+        nativeStoreState={status:value.status||'invalid-result',count:0,recognized:0,reads};return [];
+      }
+      const packets=[],seen=new Set();
+      for(const m of value.rows.slice(0,HISTORY_LIMIT)){
+        if(!/^\d{15,22}$/.test(m.id)||typeof m.text!=='string'||seen.has(m.id))continue;
+        const source=parseLink('https://discord.com/channels/'+route[1]+'/'+route[2]+'/'+m.id);
+        if(!source)continue;
+        seen.add(m.id);
+        packets.push({source,text:m.text,author:typeof m.author==='string'?m.author:null,timestamp:new Date(Number(BigInt(m.id)>>22n)+1420070400000).toISOString(),reply:null,attachments:Number(m.attachments)||0,media:{images:[],embeds:[],pendingImages:0,unavailableImages:0,imageCaptions:[]},nativeStore:true});
+      }
+      nativeStoreState={status:'ok',count:value.count,recognized:packets.length,dom:domRows.length,reads,hasMoreBefore:value.hasMoreBefore,hasMoreAfter:value.hasMoreAfter,elapsedMs:Math.round(performance.now()-now),completeTextWindow:packets.length>0&&packets.length===value.count&&domRows.every(p=>seen.has(p.source.message))&&packets.every(p=>!p.attachments)};
+      return packets;
+    }catch(e){nativeStoreState={status:'bridge-error',error:e?.name||'Error',count:0,recognized:0,reads};return []}
+    finally{node.removeAttribute(attr)}
   }
   function rememberWindow(rows){
     const route=channelRoute(),key=route?route[1]+'/'+route[2]:'';
     if(key!==encounteredChannel){encountered.clear();encounteredChannel=key}
     if(!key)return;
+    // Prefer DOM-enriched records; acquire unrendered text from the native store.
+    if(canvasOpen&&canvasMode==='messages'){
+      const cached=nativeStorePackets(route,rows);
+      for(const p of cached){const id=keyOf(p.source),old=encountered.get(id);if(!old||old.nativeStore)encountered.set(id,p)}
+      if(historyObserved)for(const p of cached){const best=encountered.get(keyOf(p.source));if(best)historyObserved.set(best.source.url,best)}
+    }
     for(const p of rows){const id=keyOf(p.source);if(p.source.guild+'/'+p.source.channel!==key)continue;encountered.delete(id);encountered.set(id,p)}
     while(encountered.size>HISTORY_LIMIT)encountered.delete(encountered.keys().next().value);
     if(historyObserved&&canvasOpen&&canvasMode==='messages'&&key===canvasChannel){for(const p of rows)if(p.source.guild+'/'+p.source.channel===key){historyObserved.set(p.source.url,p);while(historyObserved.size>HISTORY_LIMIT)historyObserved.delete(historyObserved.keys().next().value)}}
@@ -1746,6 +1780,19 @@
       rememberWindow(visibleRows(true));
       boundedPush(trace.driverSteps,{kind:'rearm',before,after:scrollSnapshot(n),range:historyRange(visibleRows(true))},14);
       if(nativeHistoryState(nativeScroller()).busy)return 'loading-after-rearm';
+    }
+    // Only skip viewport-by-viewport traversal when the store actually
+    // supplied the entire current text-only window. Otherwise keep the
+    // native traversal that preserves attachments and unrecognized rows.
+    if(nativeStoreRoute===routeKey()&&nativeStoreState.completeTextWindow){
+      const before=scrollSnapshot(n);
+      n.scrollTop=edge;metrics.canvas.historyDriverSteps++;
+      await wait(140);if(!active())return 'cancelled';
+      rememberWindow(visibleRows(true));
+      boundedPush(trace.driverSteps,{kind:'store-edge',before,after:scrollSnapshot(nativeScroller()),store:nativeStoreState},14);
+      const candidates=historyCandidates([...historyObserved.values()],dir);
+      if(candidates.older.length+candidates.gap.length+candidates.newer.length)return 'store-window';
+      return nativeHistoryState(nativeScroller()).busy?'native-loading':'edge-reached';
     }
     let movement=0;
     for(let i=0;i<10;i++){
