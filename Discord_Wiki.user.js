@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.14
+// @version      0.15.15
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.14', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.15', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -42,16 +42,29 @@
     const structural=/^(?:[A-Za-z_$][\w$]* is not defined|Cannot access '[\w$]+' before initialization|Cannot read properties of (?:null|undefined) \(reading '[\w$]+'\)|[\w.$]+ is not a function)$/;
     return {name,detail:structural.test(msg)||msg==='Saved workspace readback differs from requested state'?msg:undefined};
   }
-  function fail(stage,e){failures.push({at:new Date().toISOString(),stage,...safeError(e)});if(failures.length>30)failures.shift();boot.textContent='Wiki · errors '+failures.length}
+  const fallbackEvents=[];let fallbackCount=0;
+  function updateDiagnosticBadge(){
+    boot.textContent='Diagnostics'+(failures.length?' · '+failures.length+' errors':'')+(fallbackCount?' · '+fallbackCount+' fallbacks':'');
+    boot.style.borderColor=fallbackCount?'#b45309':failures.length?'#b91c1c':'#94a3b8';
+    boot.title=fallbackEvents.length?'Last fallback: '+fallbackEvents.at(-1).area+' · '+fallbackEvents.at(-1).reason:'Open diagnostics';
+  }
+  function noteFallback(area,reason,method){
+    fallbackCount++;
+    fallbackEvents.push({at:new Date().toISOString(),area,reason,method});
+    if(fallbackEvents.length>40)fallbackEvents.shift();
+    updateDiagnosticBadge();
+    console.warn('[DW] fallback',area,reason,method);
+  }
+  function fail(stage,e){failures.push({at:new Date().toISOString(),stage,...safeError(e)});if(failures.length>30)failures.shift();updateDiagnosticBadge()}
   function count(selector){try{return document.querySelectorAll(selector).length}catch{return null}}
   function snapshot(){let app={};try{app=extraReport()}catch(e){app={snapshotError:safeError(e)}}
     return {schema:1,version:VERSION,started,exported:new Date().toISOString(),phase:bootStep,
       browser:{viewport:[innerWidth,innerHeight],touchPoints:navigator.maxTouchPoints,readyState:document.readyState,body:!!document.body,shadowDOM:typeof Element.prototype.attachShadow==='function',clipboard:typeof navigator.clipboard?.writeText==='function'},
       storage:{legacyRead:typeof GM_getValue==='function',legacyWrite:typeof GM_setValue==='function',modernRead:typeof GM!=='undefined'&&typeof GM.getValue==='function',modernWrite:typeof GM!=='undefined'&&typeof GM.setValue==='function'},
-      page:{channelRoute:location.pathname.startsWith('/channels/'),messageContents:count('[id^="message-content-"]'),messageRows:count('[id^="chat-messages-"]'),reactions:count('[class*="reactions_"]'),focusClass:document.documentElement.classList.contains('dw-focus'),overlayPresent:!!document.getElementById(ROOT)},app,metrics,failures,journal};
+      page:{channelRoute:location.pathname.startsWith('/channels/'),messageContents:count('[id^="message-content-"]'),messageRows:count('[id^="chat-messages-"]'),reactions:count('[class*="reactions_"]'),focusClass:document.documentElement.classList.contains('dw-focus'),overlayPresent:!!document.getElementById(ROOT)},app,metrics,failures,journal,fallbacks:{count:fallbackCount,recent:fallbackEvents}};
   }
   const diagnosticCopy={attempts:0,success:0,manual:0,last:null};let diagnosticCopyBusy=false;
-  function refreshReport(){area.value=JSON.stringify(snapshot(),null,2);diagStatus.textContent='Phase: '+bootStep+' · '+failures.length+' errors';}
+  function refreshReport(){area.value=JSON.stringify(snapshot(),null,2);diagStatus.textContent='Phase: '+bootStep+' · '+failures.length+' errors · '+fallbackCount+' fallbacks'+(fallbackEvents.length?' · Last: '+fallbackEvents.at(-1).area+' — '+fallbackEvents.at(-1).reason+' → '+fallbackEvents.at(-1).method:'');}
   function selectDiagnosticText(){area.focus();area.select();area.setSelectionRange(0,area.value.length)}
   async function boundedClipboardCall(fn,ms=2200){
     let timer;try{return await Promise.race([Promise.resolve(fn()).then(()=> 'copied'),new Promise(resolve=>{timer=setTimeout(()=>resolve('timeout'),ms)})])}
@@ -80,7 +93,7 @@
           diagnosticCopy.last.state='timeout';break;
         }catch(e){diagnosticCopy.last.error=safeError(e)}
       }
-      diagnosticCopy.manual++;diagnosticCopy.last.state='manual';
+      diagnosticCopy.manual++;diagnosticCopy.last.state='manual';noteFallback('diagnostic copy','automatic copy unavailable','manual selection');
       selectDiagnosticText();diagStatus.textContent='Automatic copy unavailable. Report selected — long-press Copy, or use Select all.';
     }catch(e){diagnosticCopy.last.state='error';diagnosticCopy.last.error=safeError(e);fail('diagnostic-copy',e);diagStatus.textContent='Could not prepare '+kind+' · '+safeError(e).name+'. Try Refresh.'}
     finally{diagnosticCopyBusy=false}
@@ -158,6 +171,7 @@
   const gmModern=typeof GM!=='undefined'&&typeof GM.getValue==='function'&&typeof GM.setValue==='function';
   const storage=gmLegacy?'legacy GM':gmModern?'modern GM':'session only';
   const volatile=new Map();
+  if(storage==='session only')noteFallback('storage','persistent GM storage unavailable','session-only storage');
   async function read(key,def){
     metrics.storageReads++;
     if(gmLegacy)return (await GM_getValue(key,def))??def;
@@ -175,7 +189,7 @@
     if(typeof GM_setClipboard==='function'){await GM_setClipboard(text,'text');metrics.clipboard.success++;return;}
     if(typeof GM!=='undefined'&&typeof GM.setClipboard==='function'){await GM.setClipboard(text,'text');metrics.clipboard.success++;return;}
     try{await navigator.clipboard.writeText(text);metrics.clipboard.success++;return;}catch{}
-    metrics.clipboard.fallback++;
+    metrics.clipboard.fallback++;noteFallback('clipboard','automatic copy unavailable','manual text selection');
     const t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;inset:12% 5%;width:90%;height:70%;z-index:2147483647;background:white;color:black;font:14px monospace';
     const close=document.createElement('button');close.textContent='Close copy box';close.style.cssText='position:fixed;top:4%;right:5%;z-index:2147483647;background:white;color:black;padding:10px';
     close.onclick=()=>{t.remove();close.remove()};document.body.append(t,close);t.focus();t.select();
@@ -871,7 +885,7 @@
     const update=p=>p?(changed.get(p.source.url)||p):p;
     canvasRows=canvasRows.map(update);canvasSlots=canvasSlots.map(update);renderCanvas();scheduleCamera();
   }
-  let nativeStoreState={status:'not-read',count:0,recognized:0,reads:0},nativeStoreReadAt=-Infinity,nativeStoreRoute='';
+  let nativeStoreState={status:'not-read',count:0,recognized:0,reads:0},nativeStoreReadAt=-Infinity,nativeStoreRoute='',storeFallbackKey='',historyFallbackReason='';
   function nativeStorePackets(route,domRows){
     const key=route[1]+'/'+route[2],now=performance.now();
     if(key===nativeStoreRoute&&now-nativeStoreReadAt<120)return [];
@@ -906,6 +920,13 @@
     // Prefer DOM-enriched records; acquire unrendered text from the native store.
     if(canvasOpen&&canvasMode==='messages'){
       const cached=nativeStorePackets(route,rows);
+      if(nativeStoreState.status==='ok')storeFallbackKey='';
+      else if(rows.length&&nativeStoreRoute===key){
+        const reason=nativeStoreState.status;
+        if(storeFallbackKey!==key+'|'+reason){
+          storeFallbackKey=key+'|'+reason;noteFallback('message acquisition',reason,'DOM extraction');
+        }
+      }
       for(const p of cached){const id=keyOf(p.source),old=encountered.get(id);if(!old||old.nativeStore)encountered.set(id,p)}
       if(historyObserved)for(const p of cached){const best=encountered.get(keyOf(p.source));if(best)historyObserved.set(best.source.url,best)}
     }
@@ -1208,6 +1229,9 @@
   function applyCamera(){
     canvasFrame=0;world.style.transform='translate('+camera.x+'px,'+camera.y+'px) scale('+camera.z+')';
     canvasCount.textContent=(canvasMode==='servers'?serverRows.length+' navigation entries':canvasMode==='posts'?forumRows.length+' encountered posts · '+forumStatus:canvasRows.length+' encountered messages')+' · '+Math.round(camera.z*100)+'%'+(canvasMode==='messages'&&historyStatus?' · '+historyStatus:'');
+    const degraded=canvasMode==='messages'?[historyFallbackReason?'Fallback: scroll ('+historyFallbackReason+')':'',nativeStoreRoute===routeKey()&&storeFallbackKey.startsWith(routeKey()+'|')?'Fallback: DOM ('+nativeStoreState.status+')':''].filter(Boolean).join(' · '):'';
+    if(degraded)canvasCount.textContent+=' · '+degraded;
+    canvasCount.style.color=degraded?'#92400e':'';
     canvasCount.title=canvasMode==='servers'?'Native server and folder entries; select a folder to expand it.':canvasMode==='posts'?'Posts retained across native list windows; scroll toward the bottom to discover more.':'Initially up to 100 encountered messages, extended by native history loading; chronological gaps may exist.';
     const extent=canvasSize.h*camera.z,top=extent<=canvasView.clientHeight?(canvasView.clientHeight-extent)/2:0;
     const atTop=canvasMode==='messages'&&camera.y>=top-30;
@@ -1462,7 +1486,7 @@
     if(mode==='servers'&&!readServers().length)throw Error('No native server entries recognized');
     if(canvasOpen&&canvasMode===mode)return;
     if(canvasOpen)closeCanvas();
-    canvasMode=mode;canvasOpen=true;canvas.hidden=false;canvasCopy.hidden=mode!=='messages';updateViewButtons();resetComposerIntent('canvas');
+    historyFallbackReason='';canvasMode=mode;canvasOpen=true;canvas.hidden=false;canvasCopy.hidden=mode!=='messages';updateViewButtons();resetComposerIntent('canvas');
     positionCanvas();
     navigationFallback.hidden=true;
     if(mode==='servers'){renderServers(false);metrics.canvas.serverOpens++;requestAnimationFrame(()=>{if(canvasOpen&&canvasMode==='servers')fitCanvas()})}
@@ -1556,12 +1580,13 @@
     if(router){try{router(path);for(let i=0;i<15&&!arrived()&&current();i++)await navWait(100);if(arrived()){metrics.canvas.softNavigations++;record('navigate','router');return true}}catch(e){record('router-failed',e?.name||'error')}}
     if(!current()||location.pathname!==start)return arrived();
     if(postId&&canvasMode==='posts'){
+      noteFallback('forum navigation',router?'native router did not arrive':'native router unavailable','scroll to locate post');
       const found=await seekForumPost(postId,run);
       if(found){found.click();for(let i=0;i<10&&!arrived()&&current();i++)await navWait(100);if(arrived()){metrics.canvas.softNavigations++;record('navigate','native-post-seek');return true}}
     }
     if(!current()||location.pathname!==start)return arrived();
     metrics.canvas.softNavigationUnavailable++;record('navigate-unavailable',automatic?'automatic':'explicit');
-    if(!automatic){navigationFallback.href=location.origin+path;navigationFallback.hidden=false}
+    if(!automatic){noteFallback('navigation','native navigation unavailable','offer open in new tab');navigationFallback.href=location.origin+path;navigationFallback.hidden=false}
     return false;
   }
   function readForumPosts(){
@@ -2005,7 +2030,7 @@
     if(lastHistoryDirection&&lastHistoryDirection!==dir)metrics.canvas.historyDirectionChanges++;
     lastHistoryDirection=dir;historyStalls[dir]=0;
     lateHistory=null;historyBusy=true;historyObserved=new Map();lastHistoryAt=Date.now();const gen=historyGeneration;metrics.canvas.historyAttempts++;
-    historyStatus='Loading '+dir+' messages…';scheduleCamera();record('history-request',dir);
+    historyFallbackReason='';historyStatus='Loading '+dir+' messages…';scheduleCamera();record('history-request',dir);
     const route=channelRoute()?.slice(1,3).join('/');
     if(historyTrace){historyEvidence.push(summarizeHistoryTrace(historyTrace));if(historyEvidence.length>6)historyEvidence.shift()}
     historyTrace={channel:channelRoute()?.[2],started:performance.now(),direction:dir,scrollEvents:0,scrollSamples:[],driverSteps:[],scrollerCandidates:nativeScrollCandidates().map(scrollSnapshot),canvasBefore:dateRange(canvasRows),before:{top:scroller?Math.round(scroller.scrollTop):null,height:scroller?.clientHeight??null,scrollHeight:scroller?.scrollHeight??null,...historyRange(visibleRows(true)),...nativeHistoryState(scroller)},samples:[],activity:[],resources:[],lastActivity:lastTrustedActivity,visible:document.visibilityState,rearmed:false};
@@ -2038,13 +2063,15 @@
       // recovery from a native scroll that did not advance.
       const already=visibleRows(true);rememberWindow(already);
       progress(integrateHistory([...encountered.values()],dir,remaining()),'cache');
+      let fallbackReason=nativeStoreRoute!==route?'store-not-read':nativeStoreState.status;
       if(remaining()>0&&active()&&nativeStoreRoute===route&&nativeStoreState.status==='ok'){
+        fallbackReason='frontier-mismatch';
         const cursor=(dir==='older'?canvasRows[0]:canvasRows.at(-1))?.source.message;
         const nativeFrontier=dir==='older'?nativeStoreState.first:nativeStoreState.last;
         if(cursor&&cursor===nativeFrontier){
           const t=performance.now(),result=await requestNativeHistory(channelRoute()[2],dir,cursor,Math.min(100,remaining()));
           if(!active())return;
-          historyTrace.direct={result,elapsed:Math.round(performance.now()-t),requested:remaining()};
+          historyTrace.direct={result,elapsed:Math.round(performance.now()-t),requested:remaining()};fallbackReason=result;
           if(result==='boundary'){historyEnds[dir]=true;finish('native-boundary',dir==='older'?'Beginning of channel':'End of channel');return}
           if(result==='complete'){
             nativeStoreReadAt=-Infinity;rememberWindow(visibleRows(true));
@@ -2056,10 +2083,14 @@
           }
           // Once dispatched, never retry by scrolling: the native request
           // may still be in flight. Only unsupported paths use the fallback.
-          if(['busy','failed','timeout','bridge-error'].includes(result)){finish('native-'+result,'drag to retry');return}
+          if(['busy','failed','timeout','bridge-error'].includes(result)){finish('native-'+result,'Native load '+result+' · drag to retry');return}
         }
       }
       if(remaining()>0&&!scroller){finish('scroller-unavailable','Native history scroller not found');return}
+      if(remaining()>0&&active()){
+        historyFallbackReason=fallbackReason;historyTrace.fallback={reason:fallbackReason,method:'native-scroll'};
+        noteFallback('history loading',fallbackReason,'native scroll traversal');scheduleCamera();
+      }
       for(let cycle=0;cycle<HISTORY_BATCH_CYCLES&&remaining()>0;cycle++){
         if(!active())return;
         if(performance.now()>=deadline){finish('time-budget','drag for more');return}
@@ -2438,6 +2469,6 @@
   setInterval(()=>{if(lastPath!==location.pathname)scheduleScan()},1000);
   record('ready',storage);render();restoreReading();updateViewButtons();syncComposerGuard();
   if(storage==='session only')status('No userscript storage API available; export JSON before closing.');
-  bootStep='ready';boot.textContent=failures.length?'Wiki · errors '+failures.length:'Diagnostics';
+  bootStep='ready';updateDiagnosticBadge();
   } catch(e){bootStep='startup failed';fail('startup',e);boot.textContent='Wiki startup failed';showReport();console.error('[DW] startup failed',e);}
 })();
