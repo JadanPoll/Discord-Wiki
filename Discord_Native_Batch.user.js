@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Discord Wiki — Native Batch 100
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.1.0
-// @description  Increase the selected channel's native history batch to 100. No extra requests, credentials or message capture.
+// @version      0.2.0
+// @description  Increase the selected channel's native history batch to 100. No extra requests or credentials; selected-channel store snapshots for Wiki.
 // @match        https://discord.com/channels/*
 // @run-at       document-end
 // @inject-into  page
@@ -13,7 +13,7 @@
   'use strict';
   if(window.top!==window.self)return;
   const TARGET=100,MODULE=138399,ATTR='data-dw-native-batch';
-  const state={version:'0.1.0',status:'waiting',target:TARGET,matched:0,changed:0,skipped:0,last:null};
+  const state={version:'0.2.0',status:'waiting',target:TARGET,matched:0,changed:0,skipped:0,last:null};
   function publish(){document.documentElement?.setAttribute(ATTR,JSON.stringify(state))}
   function eligible(o,path,enabled){
     if(!enabled||!o||typeof o!=='object')return false;
@@ -41,8 +41,45 @@
       return original.call(this,{...opts,limit:TARGET},...rest);
     };
   }
+  // Read only the selected channel's already-loaded messages. The isolated
+  // Wiki script requests a synchronous, bounded snapshot through a temporary
+  // DOM attribute; no network request, token access or durable page payload.
+  const STORE=596344,READ='dw-native-store-read',PAYLOAD='data-dw-native-store-result';
+  let storeRuntime=null;
+  function readStore(){
+    const route=/^\/channels\/(\d{15,22})\/(\d{15,22})(?:\/|$)/.exec(location.pathname);
+    if(!route||document.documentElement.getAttribute('data-dw-batch-mode')==='off')return {status:'inactive',rows:[]};
+    const req=storeRuntime;
+    if(!req)return {status:'runtime-unavailable',rows:[]};
+    const factory=req.m?.[STORE];
+    if(typeof factory!=='function'||!['MessageStore','getMessages','hasMoreBefore','hasMoreAfter'].every(k=>Function.prototype.toString.call(factory).includes(k)))return {status:'unrecognized-store',rows:[]};
+    const store=(req.c?.[STORE]?.exports||req(STORE))?.A;
+    if(typeof store?.getMessages!=='function')return {status:'store-unavailable',rows:[]};
+    const collection=store.getMessages(route[2]);
+    const items=Array.isArray(collection)?collection:typeof collection?.toArray==='function'?collection.toArray():Array.isArray(collection?._array)?collection._array:Array.isArray(collection?.messages)?collection.messages:null;
+    if(!Array.isArray(items))return {status:'unknown-collection',rows:[]};
+    const rows=[];let chars=0;
+    for(const m of items){
+      if(!m||!/^\d{15,22}$/.test(m.id)||String(m.channel_id??m.channelId)!==route[2]||![0,19].includes(m.type)||m.blocked||m.deleted||m.state==='SENDING'||m.state==='SEND_FAILED')continue;
+      const raw=typeof m.content==='string'?m.content:'';
+      // Native rendering remains the authority for spoilers, media and other
+      // rich accessories. Never expose unrevealed spoiler text through Wiki.
+      const content=raw.replace(/\|\|[\s\S]*?(?:\|\||$)/g,'[spoiler]');
+      if(!content.trim())continue;
+      if(rows.length>=1200||chars+content.length>1000000)break;
+      chars+=content.length;
+      rows.push({id:m.id,text:content,author:m.author?.globalName??m.author?.global_name??m.author?.username??null,attachments:Array.isArray(m.attachments)?m.attachments.length:0});
+    }
+    return {status:'ok',channel:route[2],count:items.length,hasMoreBefore:typeof collection?.hasMoreBefore==='boolean'?collection.hasMoreBefore:null,hasMoreAfter:typeof collection?.hasMoreAfter==='boolean'?collection.hasMoreAfter:null,rows};
+  }
+  document.documentElement.addEventListener(READ,()=>{
+    let result;
+    try{result=readStore()}catch(e){result={status:'store-read-error',error:e?.name||'Error',rows:[]}}
+    document.documentElement.setAttribute(PAYLOAD,JSON.stringify(result));
+  });
   function install(req){
     if(typeof req!=='function'||!req.m)return false;
+    storeRuntime=req;
     const factory=req.m[MODULE];
     if(typeof factory!=='function'||!Function.prototype.toString.call(factory).includes('LOAD_MESSAGES_SUCCESS_CACHED')){
       state.status='unrecognized-build';publish();return true;
