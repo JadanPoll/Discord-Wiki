@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.13
+// @version      0.15.14
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.13', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.14', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -2050,8 +2050,8 @@
             nativeStoreReadAt=-Infinity;rememberWindow(visibleRows(true));
             progress(integrateHistory([...historyObserved.values()],dir,remaining()),'native-store');
             historyTrace.direct.store={count:nativeStoreState.count,recognized:nativeStoreState.recognized,dom:nativeStoreState.dom};
-            const atEnd=nativeStoreState.status==='ok'&&nativeStoreState[dir==='older'?'hasMoreBefore':'hasMoreAfter']===false;
-            if(atEnd&&nativeStoreState[dir==='older'?'first':'last']===(dir==='older'?canvasRows[0]:canvasRows.at(-1))?.source.message)historyEnds[dir]=true;
+            const atEnd=nativeStoreState.status==='ok'&&nativeStoreState[dir==='older'?'hasMoreBefore':'hasMoreAfter']===false&&nativeStoreState[dir==='older'?'first':'last']===(dir==='older'?canvasRows[0]:canvasRows.at(-1))?.source.message;
+            if(atEnd)historyEnds[dir]=true;
             finish(remaining()===0?'batch-target':atEnd?'native-boundary':'native-partial',remaining()===0?'':atEnd?(dir==='older'?'Beginning of channel':'End of channel'):'drag for more');return;
           }
           // Once dispatched, never retry by scrolling: the native request
@@ -2242,7 +2242,7 @@
   }
   function annotateDOM(){
     const t=performance.now();metrics.scans++;
-    reconcileAppearance('scan');updateRouteStyle();syncComposerGuard();annotateNavigation();annotateAccount();scheduleLayout();
+    reconcileAppearance('scan');updateRouteStyle();syncComposerGuard();annotateNavigation();annotateAccount();
     const labels=new Map(data.conversations.map(r=>[r.id,r.title]));
     const encounteredRows=[];
     for(const node of document.querySelectorAll('[id^="message-content-"]')){
@@ -2260,7 +2260,7 @@
       const label=source&&labels.get(keyOf(source));
       if(label)node.dataset.dwLabel=label;else delete node.dataset.dwLabel;
     }
-    rememberWindow(encounteredRows);observeNativeWindow(encounteredRows);syncMarks();if(nativeForumIndex()&&focus&&readingView==='canvas'&&(!canvasOpen||canvasMode==='messages'||canvasMode==='posts')){const posts=readForumPosts();if(posts.length){if(!canvasOpen||canvasMode!=='posts')openCanvas('posts');else syncForumWindow()}else if(canvasOpen&&canvasMode!=='posts')closeCanvas()}else if(canvasOpen&&canvasMode==='posts'&&forumThreadRoute()){openCanvas('messages')}else if(canvasOpen&&canvasMode==='messages'&&!canvasRows.length)fillMessageCanvas();
+    rememberWindow(encounteredRows);observeNativeWindow(encounteredRows);if(nativeForumIndex()&&focus&&readingView==='canvas'&&(!canvasOpen||canvasMode==='messages'||canvasMode==='posts')){const posts=readForumPosts();if(posts.length){if(!canvasOpen||canvasMode!=='posts')openCanvas('posts');else syncForumWindow()}else if(canvasOpen&&canvasMode!=='posts')closeCanvas()}else if(canvasOpen&&canvasMode==='posts'&&forumThreadRoute()){openCanvas('messages')}else if(canvasOpen&&canvasMode==='messages'&&!canvasRows.length)fillMessageCanvas();
     if(canvasOpen&&canvasMode==='messages'&&entryRoute!==routeKey()&&canvasRows.length&&!historyBusy){const id=location.pathname.split('/')[4];if(id&&encounteredRows.some(p=>p.source.message===id)){if(!canvasRows.some(p=>p.source.message===id)){canvasRows=chronological(encounteredRows);canvasSlots=[...canvasRows];renderCanvas();fitReadingWidth()}landOnExploration(routeKey())}}
     if(lateHistory)collectLateHistory(encounteredRows);
     refreshCanvasMedia(encounteredRows);
@@ -2421,7 +2421,20 @@
     if(lastPath!==location.pathname){const previous=lastPath;lastPath=location.pathname;if(effectiveRoute(previous)!==effectiveRoute(lastPath)){metrics.navigation.channelChanges++;resetComposerIntent('route');closeCanvas();canvasChannel='';lastHistoryDirection='';lastHistoryAt=0;exploration=null;explorationLoading='';entryRoute='';entryDecision='none';showPreviouslySeen=false;canvasRows=[];canvasSlots=[];cardScrollOffsets.clear();encountered.clear();encounteredChannel='';packet=[];packetOrigin='';picked=null;sourceInput.value='';labelInput.value='';note.value='';restoreReading();await refresh();record('channel-changed')}else{metrics.navigation.messageJumps++;if(location.pathname.split('/')[4]&&canvasOpen&&canvasMode==='messages'){closeCanvas();retainedCanvases.delete(routeKey());entryRoute='';canvasRows=[];canvasSlots=[];encountered.clear();restoreReading()}record('message-jump')}}
     annotateDOM();
   }catch(e){record('scan-failed');fail('scan',e)}},200)}
-  new MutationObserver(scheduleScan).observe(document.body,{childList:true,subtree:true,characterData:true});
+  // Native replacements can arrive anywhere under body, but unrelated
+  // animation, menu and editor-text mutations do not invalidate our records.
+  const SCAN_SURFACE='[data-list-id="chat-messages"],[data-list-id^="forum-channel-list-"],#channels,nav[aria-label="Servers sidebar"],[class*="panels_"],[class*="channelTextArea_"],[aria-label="Channel header"],[class*="messagesWrapper_"]';
+  const OWN_MARKS='.dw-native-marks,.dw-channel-marks';
+  new MutationObserver(records=>{
+    if(lastPath!==location.pathname){scheduleScan();return}
+    for(const record of records){
+      const target=record.target.nodeType===1?record.target:record.target.parentElement;
+      if(target?.closest(OWN_MARKS)||target?.closest(COMPOSER))continue;
+      const changed=[...record.addedNodes,...record.removedNodes];
+      if(changed.length&&changed.every(n=>n.nodeType===1&&n.matches(OWN_MARKS)))continue;
+      if(target?.closest(SCAN_SURFACE)||changed.some(n=>n.nodeType===1&&(n.matches(SCAN_SURFACE)||n.querySelector(SCAN_SURFACE)))){scheduleScan();return}
+    }
+  }).observe(document.body,{childList:true,subtree:true,characterData:true});
   setInterval(()=>{if(lastPath!==location.pathname)scheduleScan()},1000);
   record('ready',storage);render();restoreReading();updateViewButtons();syncComposerGuard();
   if(storage==='session only')status('No userscript storage API available; export JSON before closing.');
