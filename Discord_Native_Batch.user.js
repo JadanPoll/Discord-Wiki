@@ -15,6 +15,7 @@
   const TARGET=100,MODULE=138399,ATTR='data-dw-native-batch';
   const state={version:'0.3.0',status:'waiting',target:TARGET,matched:0,changed:0,skipped:0,last:null};
   function publish(){document.documentElement?.setAttribute(ATTR,JSON.stringify(state))}
+  const publishBatch=publish;
   function eligible(o,path,enabled){
     if(!enabled||!o||typeof o!=='object')return false;
     const route=/^\/channels\/\d{15,22}\/(\d{15,22})(?:\/|$)/.exec(path);
@@ -45,7 +46,7 @@
   // Wiki script requests a synchronous, bounded snapshot through a temporary
   // DOM attribute; no network request, token access or durable page payload.
   const STORE=596344,READ='dw-native-store-read',PAYLOAD='data-dw-native-store-result';
-  let storeRuntime=null,controller=null,storeModule=null,loading=false;
+  let storeRuntime=null,controller=null,nativeFetch=null,storeModule=null,loading=false;
   function getStore(){
     if(storeModule)return storeModule;
     const req=storeRuntime,factory=req?.m?.[STORE];
@@ -96,7 +97,7 @@
     if(!q||!route||route[1]!==q.channel||node.getAttribute('data-dw-batch-mode')!=='on'||!['older','newer'].includes(q.dir)||!/^\d{15,22}$/.test(q.cursor)||!Number.isInteger(q.limit)||q.limit<1||q.limit>TARGET){publish('unsupported');return}
     let store,collection;
     try{store=getStore();collection=store?.getMessages(q.channel)}catch{publish('unsupported');return}
-    if(!controller||!collection?.ready||collection.cached){publish('unsupported');return}
+    if(!controller||!nativeFetch||!collection?.ready||collection.cached){publish('unsupported');return}
     if(loading||store.isLoadingMessages(q.channel)){publish('busy');return}
     const older=q.dir==='older',frontier=older?collection.first()?.id:collection.last()?.id;
     if(frontier!==q.cursor){publish('frontier-mismatch');return}
@@ -104,7 +105,8 @@
     loading=true;publish('accepted');
     const finish=(status)=>{loading=false;publish(status);node.dispatchEvent(new Event(DONE))};
     try{
-      const result=controller.fetchMessages({channelId:q.channel,[older?'before':'after']:q.cursor,limit:q.limit,avoidInitialScroll:true});
+      state.direct=(state.direct||0)+1;state.lastDirect={direction:q.dir,limit:q.limit};publishBatch();
+      const result=nativeFetch.call(controller,{channelId:q.channel,[older?'before':'after']:q.cursor,limit:q.limit,avoidInitialScroll:true});
       Promise.resolve(result).then(v=>finish(v===false?'failed':'complete'),()=>finish('failed'));
     }catch{finish('failed')}
   });
@@ -123,7 +125,7 @@
     Object.defineProperty(replacement,'__dwBatch100',{value:true});
     owner.fetchMessages=replacement;
     if(owner.fetchMessages!==replacement){state.status='controller-not-writable';publish();return true}
-    controller=owner;state.status='active';publish();return true;
+    controller=owner;nativeFetch=original;state.status='active';publish();return true;
   }
   // Use only the identified controller in the captured Webpack build.
   // No token access, raw request interception or source evaluation.
