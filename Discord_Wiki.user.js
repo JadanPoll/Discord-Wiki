@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.18
+// @version      0.15.19
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.18', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.19', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -1901,7 +1901,8 @@
   // The timer is a bounded observation deadline, not a repeated scrape.
   const HISTORY_SIGNAL=PACKET_ROW+', [class*="loadingMore_"],[class*="loadingPlaceholder_"],[class*="skeleton_"],[role="progressbar"],[aria-busy="true"],[data-list-id="chat-messages"]';
   function waitForNativeChange(root,ms,selector=HISTORY_SIGNAL){
-    if(!root||ms<=0)return Promise.resolve('deadline');
+    if(ms<=0)return Promise.resolve('deadline');
+    if(!root)return new Promise(resolve=>setTimeout(()=>resolve('deadline'),ms));
     return new Promise(resolve=>{
       let timer;
       const finish=reason=>{observer.disconnect();clearTimeout(timer);resolve(reason)};
@@ -2091,6 +2092,10 @@
   }
   function nativeStartMarker(scroller){
     const root=scroller||document.querySelector('[data-list-id="chat-messages"]');if(!root)return false;
+    // The captured Discord welcome screen uses channelId-channelId, not a
+    // message snowflake; its subtitle is outside the heading selector below.
+    const channel=channelRoute()?.[2],marker=channel&&document.getElementById('chat-messages-'+channel+'-'+channel);
+    if(marker&&marker.tagName!=='LI'&&marker.parentElement?.matches('[data-list-id="chat-messages"]')&&root.contains(marker)&&marker.getClientRects().length&&/\bThis is the beginning of (?:this|the) (?:server|channel)\b/i.test(marker.textContent||''))return true;
     // Require actual native beginning-of-channel language outside message rows.
     // A zero scrollTop or an empty retrieval is not a terminal-history signal.
     for(const n of root.querySelectorAll('h1,h2,h3,[class*="beginning_"],[class*="channelStart_"],[class*="welcomeMessage_"],[class*="welcomeContainer_"],[class*="description_"]')){
