@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.12
+// @version      0.15.13
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.12', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.13', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -894,7 +894,7 @@
         seen.add(m.id);
         packets.push({source,text:m.text,author:typeof m.author==='string'?m.author:null,timestamp:new Date(Number(BigInt(m.id)>>22n)+1420070400000).toISOString(),reply:null,attachments:Number(m.attachments)||0,media:{images:[],embeds:[],pendingImages:0,unavailableImages:0,imageCaptions:[]},nativeStore:true});
       }
-      nativeStoreState={status:'ok',count:value.count,recognized:packets.length,dom:domRows.length,reads,hasMoreBefore:value.hasMoreBefore,hasMoreAfter:value.hasMoreAfter,elapsedMs:Math.round(performance.now()-now),completeTextWindow:packets.length>0&&packets.length===value.count&&domRows.every(p=>seen.has(p.source.message))&&packets.every(p=>!p.attachments)};
+      nativeStoreState={status:'ok',count:value.count,recognized:packets.length,dom:domRows.length,reads,first:value.first,last:value.last,loading:value.loading,hasMoreBefore:value.hasMoreBefore,hasMoreAfter:value.hasMoreAfter,elapsedMs:Math.round(performance.now()-now),completeTextWindow:packets.length>0&&packets.length===value.count&&domRows.every(p=>seen.has(p.source.message))&&packets.every(p=>!p.attachments)};
       return packets;
     }catch(e){nativeStoreState={status:'bridge-error',error:e?.name||'Error',count:0,recognized:0,reads};return []}
     finally{node.removeAttribute(attr)}
@@ -1980,18 +1980,35 @@
     if(nativeFirst.channel!==canvasFirst.channel||nativeFirst.message!==canvasFirst.message)return false;
     historyEnds.older=true;historyStalls.older=0;metrics.canvas.historyEndConfirmed++;record('history-end','older');scheduleCamera();return true;
   }
+  let nativeLoadSequence=0;
+  function requestNativeHistory(channel,dir,cursor,limit){
+    const node=document.documentElement,request='data-dw-native-load-request',result='data-dw-native-load-result',done='dw-native-history-done',id=String(++nativeLoadSequence);
+    return new Promise(resolve=>{
+      let timer;
+      const read=()=>{try{const x=JSON.parse(node.getAttribute(result)||'null');return x?.id===id?x.status:null}catch{return null}};
+      const finish=status=>{clearTimeout(timer);node.removeEventListener(done,onDone);if(read())node.removeAttribute(result);resolve(status)};
+      const onDone=()=>{const status=read();if(status&&status!=='accepted')finish(status)};
+      node.addEventListener(done,onDone);
+      timer=setTimeout(()=>finish('timeout'),15000);
+      try{
+        node.setAttribute(request,JSON.stringify({id,channel,dir,cursor,limit}));
+        node.dispatchEvent(new Event('dw-native-history-load'));
+        const status=read();if(status!=='accepted')finish(status||'companion-unavailable');
+      }catch{finish('bridge-error')}finally{node.removeAttribute(request)}
+    });
+  }
   async function loadHistory(dir,target=HISTORY_BATCH,trigger='gesture'){
     if(!canvasOpen||canvasMode!=='messages'||historyBusy||!canvasRows.length||(dir===lastHistoryDirection&&Date.now()-lastHistoryAt<600))return;
     if(historyEnds[dir]){historyStatus=dir==='older'?'Beginning of channel':'End of channel';scheduleCamera();return}
     if(canvasRows.length>=HISTORY_LIMIT){historyStatus='1200-message session limit';scheduleCamera();metrics.canvas.historyBlocked++;return}
-    const scroller=nativeScroller();if(!scroller){historyStatus='Native history scroller not found';metrics.canvas.historyBlocked++;scheduleCamera();return}
+    const scroller=nativeScroller();
     if(lastHistoryDirection&&lastHistoryDirection!==dir)metrics.canvas.historyDirectionChanges++;
     lastHistoryDirection=dir;historyStalls[dir]=0;
     lateHistory=null;historyBusy=true;historyObserved=new Map();lastHistoryAt=Date.now();const gen=historyGeneration;metrics.canvas.historyAttempts++;
     historyStatus='Loading '+dir+' messages…';scheduleCamera();record('history-request',dir);
     const route=channelRoute()?.slice(1,3).join('/');
     if(historyTrace){historyEvidence.push(summarizeHistoryTrace(historyTrace));if(historyEvidence.length>6)historyEvidence.shift()}
-    historyTrace={channel:channelRoute()?.[2],started:performance.now(),direction:dir,scrollEvents:0,scrollSamples:[],driverSteps:[],scrollerCandidates:nativeScrollCandidates().map(scrollSnapshot),canvasBefore:dateRange(canvasRows),before:{top:Math.round(scroller.scrollTop),height:scroller.clientHeight,scrollHeight:scroller.scrollHeight,...historyRange(visibleRows(true)),...nativeHistoryState(scroller)},samples:[],activity:[],resources:[],lastActivity:lastTrustedActivity,visible:document.visibilityState,rearmed:false};
+    historyTrace={channel:channelRoute()?.[2],started:performance.now(),direction:dir,scrollEvents:0,scrollSamples:[],driverSteps:[],scrollerCandidates:nativeScrollCandidates().map(scrollSnapshot),canvasBefore:dateRange(canvasRows),before:{top:scroller?Math.round(scroller.scrollTop):null,height:scroller?.clientHeight??null,scrollHeight:scroller?.scrollHeight??null,...historyRange(visibleRows(true)),...nativeHistoryState(scroller)},samples:[],activity:[],resources:[],lastActivity:lastTrustedActivity,visible:document.visibilityState,rearmed:false};
     const active=()=>gen===historyGeneration&&canvasOpen&&canvasMode==='messages'&&route===channelRoute()?.slice(1,3).join('/')&&!historyHandoff;
     const batch={target:Math.min(target,HISTORY_LIMIT-canvasRows.length),added:0,pages:[],stop:null,trigger,recoveryAttempts:0};
     historyTrace.batch=batch;
@@ -2021,6 +2038,28 @@
       // recovery from a native scroll that did not advance.
       const already=visibleRows(true);rememberWindow(already);
       progress(integrateHistory([...encountered.values()],dir,remaining()),'cache');
+      if(remaining()>0&&active()&&nativeStoreRoute===route&&nativeStoreState.status==='ok'){
+        const cursor=(dir==='older'?canvasRows[0]:canvasRows.at(-1))?.source.message;
+        const nativeFrontier=dir==='older'?nativeStoreState.first:nativeStoreState.last;
+        if(cursor&&cursor===nativeFrontier){
+          const t=performance.now(),result=await requestNativeHistory(channelRoute()[2],dir,cursor,Math.min(100,remaining()));
+          if(!active())return;
+          historyTrace.direct={result,elapsed:Math.round(performance.now()-t),requested:remaining()};
+          if(result==='boundary'){historyEnds[dir]=true;finish('native-boundary',dir==='older'?'Beginning of channel':'End of channel');return}
+          if(result==='complete'){
+            nativeStoreReadAt=-Infinity;rememberWindow(visibleRows(true));
+            progress(integrateHistory([...historyObserved.values()],dir,remaining()),'native-store');
+            historyTrace.direct.store={count:nativeStoreState.count,recognized:nativeStoreState.recognized,dom:nativeStoreState.dom};
+            const atEnd=nativeStoreState.status==='ok'&&nativeStoreState[dir==='older'?'hasMoreBefore':'hasMoreAfter']===false;
+            if(atEnd&&nativeStoreState[dir==='older'?'first':'last']===(dir==='older'?canvasRows[0]:canvasRows.at(-1))?.source.message)historyEnds[dir]=true;
+            finish(remaining()===0?'batch-target':atEnd?'native-boundary':'native-partial',remaining()===0?'':atEnd?(dir==='older'?'Beginning of channel':'End of channel'):'drag for more');return;
+          }
+          // Once dispatched, never retry by scrolling: the native request
+          // may still be in flight. Only unsupported paths use the fallback.
+          if(['busy','failed','timeout','bridge-error'].includes(result)){finish('native-'+result,'drag to retry');return}
+        }
+      }
+      if(remaining()>0&&!scroller){finish('scroller-unavailable','Native history scroller not found');return}
       for(let cycle=0;cycle<HISTORY_BATCH_CYCLES&&remaining()>0;cycle++){
         if(!active())return;
         if(performance.now()>=deadline){finish('time-budget','drag for more');return}
