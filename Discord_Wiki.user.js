@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.28
+// @version      0.15.29
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,11 +17,11 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.28', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.29', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
-  let bootStep='storage',extraReport=()=>({});
+  let bootStep='storage',extraReport=()=>({}),publishInteraction=()=>{};
   const metrics={composer:{blockedFocus:0,allowedFocus:0,explicitTaps:0,tabGrants:0,navigationResets:0,guardedEditors:0,canvasInert:0,lastFocusKind:'none',keyboardResizes:0},appearance:{explicitToggles:0,repairs:0,viewportResizes:0,focusEvents:0,blurEvents:0},canvas:{opens:0,closes:0,pans:0,pinches:0,zooms:0,cancels:0,inspections:0,sourceJumps:0,sourceJumpLocal:0,sourceJumpFallback:0,labels:0,serverOpens:0,serverJumps:0,folderToggles:0,flings:0,flingStops:0,fitCount:0,peakVelocity:0,historyAttempts:0,historyAdded:0,historyEmpty:0,historyBlocked:0,historyRearms:0,historyEndConfirmed:0,historyStalled:0,historyLateAdded:0,historyPendingTimeouts:0,historyResourceCompletions:0,historyDriverSteps:0,historyDriverProgress:0,historyTraversals:0,historyPrefetches:0,historyDirectionHandoffs:0,forumBatches:0,forumAdded:0,softNavigations:0,softNavigationUnavailable:0,historyRecoveryAttempts:0,historyRecoveryProgress:0,historyDirectionChanges:0,historyBatchesCompleted:0,historyBatchesPartial:0,historyBatchPages:0,explorationWrites:0,explorationSeen:0,explorationResumes:0,explorationSamples:0,explorationMovingSamples:0,explorationVisibleCandidates:0,explorationEntryUnseen:0,explorationEntryJumps:0,explorationEntryLoads:0,forumOpens:0,nativeScrollEvents:0,historyWindowChanges:0,geometryUpdates:0,historyGapFilled:0,historyRestores:0,historyObserved:0,cardScrolls:0,cardScrollDistance:0,cardEdgePans:0,cardScrollRebinds:0},marks:{favorite:0,note:0,noteOpens:0,noteFocus:0,noteInputEvents:0,noteFocusLost:0,noteComposerFocus:0},scans:0,scanMs:0,maxScanMs:0,storageReads:0,storageWrites:0,storageVerified:0,storageMismatch:0,storageDelayed:0,storageOrderOnly:0,storageLastMismatch:null,actions:{},selection:{attempts:0,resolved:0,rejected:0},navigation:{channelChanges:0,messageJumps:0},clipboard:{attempts:0,success:0,fallback:0}};
   const diagnostic=document.createElement('div');diagnostic.id='dw-boot';
   diagnostic.style.cssText='all:initial!important;position:fixed!important;top:3px!important;right:8px!important;z-index:2147483647!important;display:block!important';
@@ -53,9 +53,9 @@
     fallbackEvents.push({at:new Date().toISOString(),area,reason,method});
     if(fallbackEvents.length>40)fallbackEvents.shift();
     updateDiagnosticBadge();
-    console.warn('[DW] fallback',area,reason,method);
+    console.warn('[DW] fallback',area,reason,method);publishInteraction('fallback',area+' · '+method);
   }
-  function fail(stage,e){failures.push({at:new Date().toISOString(),stage,...safeError(e)});if(failures.length>30)failures.shift();updateDiagnosticBadge()}
+  function fail(stage,e){failures.push({at:new Date().toISOString(),stage,...safeError(e)});if(failures.length>30)failures.shift();updateDiagnosticBadge();publishInteraction('error',stage+' · '+safeError(e).name)}
   function count(selector){try{return document.querySelectorAll(selector).length}catch{return null}}
   function snapshot(){let app={};try{app=extraReport()}catch(e){app={snapshotError:safeError(e)}}
     return {schema:1,version:VERSION,started,exported:new Date().toISOString(),phase:bootStep,
@@ -356,6 +356,12 @@
     .canvas-count{flex:1;min-width:110px;font-size:12px;line-height:16px;height:32px;overflow:hidden;overflow-wrap:anywhere;color:#657487}
     .canvas-view{position:relative;flex:1;min-height:0;overflow:hidden;overflow:clip;touch-action:none;overscroll-behavior:contain;user-select:none;cursor:grab;background-color:#f5f2eb;background-image:radial-gradient(#d8d4ca 1px,transparent 1px);background-size:20px 20px}
     .canvas-view.dragging{cursor:grabbing}
+    .interaction-board{position:absolute;top:7px;left:8px;z-index:3;display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:min(360px,72%);pointer-events:none;user-select:none;font:11px/1.35 system-ui;color:#283342}
+    .interaction-event{box-sizing:border-box;max-width:100%;padding:3px 7px;border-radius:4px;background:rgba(255,253,250,.94);border:1px solid #ded9d0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85;animation:dw-event-in .13s ease-out}
+    .interaction-event:last-child{opacity:1}.interaction-event:only-child{opacity:.68}.interaction-event[data-kind="fallback"],.interaction-event[data-kind="error"]{color:#92400e;border-color:#d6b47b;background:#fff6e3}
+    .interaction-event b{font-weight:650;margin-right:5px}.interaction-event[data-kind="input"] b{color:#395279}
+    @keyframes dw-event-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+    @media(prefers-reduced-motion:reduce){.interaction-event{animation:none}}
     .canvas-world{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform;touch-action:none}
     .canvas-card{position:absolute;width:300px;height:174px;overflow:hidden;box-sizing:border-box;padding:11px 13px;text-align:left;border:1px solid #d9dce3;border-radius:8px;background:#fffdfa;color:#283342;display:flex;flex-direction:column;gap:6px;touch-action:none;cursor:pointer}
     .canvas-card[data-density="1"]{background:#efede8}.canvas-card[data-density="2"]{background:#eae8f1}.canvas-card[data-density="3"]{background:#e1e0ec}
@@ -804,19 +810,34 @@
   const canvasCopy=btn(canvasHead,'Copy for AI',()=>copyResearch(canvasFocusRows()));
   const forumBack=el('a','← Forum',canvasHead);forumBack.hidden=true;forumBack.style.cssText='font-size:12px;color:#4663b5;white-space:nowrap';
   const resumeLink=el('a','Resume exploration',canvasHead);resumeLink.hidden=true;resumeLink.style.cssText='font-size:12px;color:#4663b5;white-space:nowrap';
-  const interactionLine=el('div',undefined,canvas);interactionLine.style.cssText='flex:none;height:20px;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 9px;font-size:11px;color:#526174;background:#fffdfa;border-bottom:1px solid #e3ded5';
-  const interactionState={input:'None',action:'Ready'},interactionEvents=[];
-  function interaction(kind,value){
-    if(interactionState[kind]===value)return;
-    interactionState[kind]=value;
-    const label='Input: '+interactionState.input+' → '+interactionState.action;
-    interactionLine.textContent=label;interactionLine.title=label;
-    interactionEvents.push({at:new Date().toISOString(),kind,value,mode:canvasMode});if(interactionEvents.length>80)interactionEvents.shift();
-  }
-  interactionLine.textContent='Input: None → Ready';
   const overview=el('div',undefined,canvas);overview.className='history-overview';overview.hidden=true;let overviewBins=[],overviewSignature='',overviewDate=null,overviewCursorId=null;
   const canvasView=el('div',undefined,canvas);canvasView.className='canvas-view';canvasView.setAttribute('aria-label','Drag to pan, pinch to zoom');
   const world=el('div',undefined,canvasView);world.className='canvas-world';
+  // Transient feed, independent of the reading layout. Keep only four
+  // recent rows, let each older row expire individually, retain the latest.
+  const interactionBoard=el('div',undefined,canvasView);interactionBoard.className='interaction-board';interactionBoard.setAttribute('role','log');interactionBoard.setAttribute('aria-label','Recent Wiki interactions');
+  const interactionState={input:'None',action:'Ready'},interactionEvents=[],interactionVisible=[];
+  const INTERACTION_KEEP=4,INTERACTION_MS=4000;let interactionTimer=0;
+  function pruneInteractionBoard(now=performance.now()){
+    clearTimeout(interactionTimer);interactionTimer=0;
+    while(interactionVisible.length>1&&(interactionVisible.length>INTERACTION_KEEP||interactionVisible[0].until<=now))interactionVisible.shift().node.remove();
+    if(interactionVisible.length>1)interactionTimer=setTimeout(()=>pruneInteractionBoard(),Math.max(1,interactionVisible[0].until-now));
+  }
+  function clearInteractionBoard(){
+    clearTimeout(interactionTimer);interactionTimer=0;interactionVisible.length=0;interactionBoard.replaceChildren();
+  }
+  function interaction(kind,value){
+    if(kind==='input'||kind==='action'){
+      if(interactionState[kind]===value)return;
+      interactionState[kind]=value;
+    }
+    interactionEvents.push({at:new Date().toISOString(),kind,value,mode:canvasMode});if(interactionEvents.length>80)interactionEvents.shift();
+    const node=el('div',undefined,interactionBoard);node.className='interaction-event';node.dataset.kind=kind;
+    const label=kind==='input'?'Input':kind==='action'?'Action':kind==='fallback'?'Fallback':'Error';
+    el('b',label,node);node.append(document.createTextNode(value));node.title=label+' · '+value;
+    interactionVisible.push({node,until:performance.now()+INTERACTION_MS});pruneInteractionBoard();
+  }
+  publishInteraction=(kind,value)=>{if(canvasOpen)interaction(kind,value)};
   const historyBoundary=el('div',undefined,canvasView);historyBoundary.setAttribute('role','status');historyBoundary.hidden=true;historyBoundary.style.cssText='position:absolute;z-index:2;left:50%;transform:translateX(-50%);top:8px;max-width:90%;padding:5px 10px;border:1px solid #d9dce3;border-radius:6px;background:#fffdfa;color:#657487;font:12px system-ui;white-space:normal;text-align:center;pointer-events:none';
   const detail=el('section',undefined,canvas);detail.className='canvas-detail';detail.hidden=true;
   const forumMore=btn(canvasHead,'More posts',()=>{interaction('input','More posts button');return loadForumMore(30)});forumMore.hidden=true;
@@ -1505,7 +1526,7 @@
     if(mode==='servers'&&!readServers().length)throw Error('No native server entries recognized');
     if(canvasOpen&&canvasMode===mode)return;
     if(canvasOpen)closeCanvas();
-    canvasMode=mode;entryInteracted=false;canvasOpen=true;interaction('input','Open '+mode);interaction('action','Ready');canvas.hidden=false;canvasCopy.hidden=mode!=='messages';updateViewButtons();resetComposerIntent('canvas');
+    canvasMode=mode;entryInteracted=false;canvasOpen=true;clearInteractionBoard();interactionState.input='';interactionState.action='';interaction('input','Open '+mode);interaction('action','Ready');canvas.hidden=false;canvasCopy.hidden=mode!=='messages';updateViewButtons();resetComposerIntent('canvas');
     positionCanvas();
     navigationFallback.hidden=true;
     if(mode==='servers'){renderServers(false);metrics.canvas.serverOpens++;requestAnimationFrame(()=>{if(canvasOpen&&canvasMode==='servers')fitCanvas()})}
@@ -1533,7 +1554,7 @@
   }
   function closeCanvas(){
     if(!canvasOpen)return;
-    inlinePost=null;detail.classList.remove('forum-discussion');clearTimeout(forumRenderTimer);forumRenderTimer=0;forumTapUntil=0;forumCards.clear();
+    clearInteractionBoard();inlinePost=null;detail.classList.remove('forum-discussion');clearTimeout(forumRenderTimer);forumRenderTimer=0;forumTapUntil=0;forumCards.clear();
     if(explorationTimer){clearTimeout(explorationTimer);explorationTimer=0}saveExploration();
     if(layoutFrame){cancelAnimationFrame(layoutFrame);layoutFrame=0}layoutObserver?.disconnect();layoutTargets=[];lastCanvasGeometry=null;
     if(canvasMode==='messages'&&canvasRows.length&&canvasChannel){
