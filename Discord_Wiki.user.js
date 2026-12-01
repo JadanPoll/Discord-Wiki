@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.25
+// @version      0.15.26
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.25', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.26', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -354,7 +354,7 @@
     .canvas-head button{padding:5px 8px;min-height:30px;touch-action:manipulation}
     .history-overview{display:flex;align-items:center;gap:7px;padding:5px 9px;border-bottom:1px solid #e3ded5;background:#fffdfa;min-width:0;font:11px system-ui;color:#526174}.history-overview[hidden]{display:none}.overview-legend{flex:0 0 auto;line-height:1.35}.overview-track{display:flex;gap:3px;flex:1;min-width:0}.overview-bin{display:flex;flex-direction:column;gap:2px;flex:1 1 0;min-width:0;padding:2px!important;border:1px solid transparent!important;background:none!important;min-height:26px!important;border-radius:4px}.overview-bin[disabled]{opacity:1}.overview-bin[data-current="1"]{border-color:#4663b5!important}.overview-bar{position:relative;display:flex;height:15px;border-radius:2px;overflow:hidden;background:#dce0ef;width:100%}.overview-bar i{display:block;background:#a8bcb0;height:100%}.overview-position{position:absolute;top:0;bottom:0;width:3px;background:#3a59b8;box-shadow:0 0 0 1px #fffdfa;z-index:3;pointer-events:none;transform:translateX(-50%)}.overview-date{font-weight:650;color:#395279;white-space:nowrap;min-width:0}.overview-mark{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed #9d7015;pointer-events:none;z-index:1}.overview-mark[data-note="1"]{border-left:2px solid #8b5d0b}.overview-mark[data-both="1"]{border-right:1px dashed #d9ae47}.overview-bin[disabled] .overview-bar{background:#f4f1eb;border:1px dashed #bbb9b2}.overview-label{font:10px system-ui;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .canvas-count{flex:1;min-width:110px;font-size:12px;line-height:16px;height:32px;overflow:hidden;overflow-wrap:anywhere;color:#657487}
-    .canvas-view{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;overscroll-behavior:contain;user-select:none;cursor:grab;background-color:#f5f2eb;background-image:radial-gradient(#d8d4ca 1px,transparent 1px);background-size:20px 20px}
+    .canvas-view{position:relative;flex:1;min-height:0;overflow:hidden;overflow:clip;touch-action:none;overscroll-behavior:contain;user-select:none;cursor:grab;background-color:#f5f2eb;background-image:radial-gradient(#d8d4ca 1px,transparent 1px);background-size:20px 20px}
     .canvas-view.dragging{cursor:grabbing}
     .canvas-world{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform;touch-action:none}
     .canvas-card{position:absolute;width:300px;height:174px;overflow:hidden;box-sizing:border-box;padding:11px 13px;text-align:left;border:1px solid #d9dce3;border-radius:8px;background:#fffdfa;color:#283342;display:flex;flex-direction:column;gap:6px;touch-action:none;cursor:pointer}
@@ -371,7 +371,8 @@
     .canvas-card:not(.server-card){padding-bottom:34px}.canvas-meta,.canvas-label{flex:none}.canvas-preview{font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere;display:block;flex:1;min-height:0;padding:0 3px 0 0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c6c7d1 transparent}.canvas-preview[data-scrollable="1"]{border-bottom:1px solid #d9dce3}.canvas-view[data-card-scroll="1"]{cursor:ns-resize}
     .canvas-detail{position:absolute;z-index:4;right:10px;bottom:10px;width:min(400px,calc(100% - 20px));max-height:65%;overflow:auto;padding:12px;background:#fffdfa;border:1px solid #cbd4ed;border-radius:9px;box-shadow:0 6px 30px #27364a28;user-select:text}
     .canvas-detail.has-media{width:min(680px,calc(100% - 20px));max-height:83%}.detail-image{display:block;max-width:100%;max-height:65vh;object-fit:contain;margin:8px auto;border-radius:5px}.media-thumb{float:right;width:88px;height:65px;margin:0 0 4px 7px;padding:0!important;min-height:0!important;border:1px solid #c5cbd7!important;border-radius:5px;overflow:hidden;background:#e9e7e1;position:relative}.media-thumb img{display:block;width:100%;height:100%;object-fit:contain}.media-thumb span{position:absolute;bottom:0;right:0;font:600 11px system-ui;background:#fffdfa;color:#344155;padding:2px 3px}.embed-preview{display:block;font-weight:650;color:#395279;margin:3px 0;white-space:normal}.embed-description{display:block;color:#425065;font-size:14px;line-height:1.4;font-weight:400;white-space:pre-wrap}
-    .canvas-detail.forum-discussion{width:min(540px,calc(100% - 20px));max-height:85%;touch-action:pan-y;overscroll-behavior:contain}.forum-discussion-head{position:sticky;top:-12px;z-index:1;background:#fffdfa;padding:8px 0;border-bottom:1px solid #ded9d0}.forum-discussion-message{padding:9px 0;border-bottom:1px solid #e3ded5}.forum-discussion-message:last-child{border-bottom:0}
+    .canvas-detail.forum-discussion{width:min(360px,calc(100% - 20px));max-height:55%;padding:9px;font-size:12px;touch-action:pan-y;overscroll-behavior:contain}
+    .forum-discussion-head{position:sticky;top:-9px;z-index:1;background:#fffdfa;padding:5px 0;border-bottom:1px solid #ded9d0}.forum-discussion-head button{font-size:11px;padding:4px 6px;white-space:nowrap}.forum-discussion-head .row{align-items:flex-start;gap:4px}.forum-discussion-message{padding:5px 0;border-bottom:1px solid #e3ded5}.forum-discussion-message:last-child{border-bottom:0}.forum-discussion p{font-size:12px;line-height:1.45;margin:4px 0}.forum-discussion .detail-image{max-height:150px;margin:5px auto}
     .canvas-detail p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:8px 0}
     .canvas-detail .row{margin:4px 0}
     .canvas-day{position:absolute;font-size:12px;color:#687689;font-weight:650;white-space:nowrap}
@@ -788,10 +789,10 @@
   const scrollIdentities=new WeakMap();let scrollIdentityCounter=0,lastNativeWindow='',lastNativeScrollAt=-Infinity;
   const routeKey=()=>channelRoute()?.slice(1,3).join('/')||'';
   let exploration=null,explorationLoading='',explorationTimer=0,explorationWriteTimer=0,explorationWriteQueue=Promise.resolve(),collapsedSeen=0,showPreviouslySeen=false;
-  let forumRows=[],forumSignature='',entryDecision='none',entryRoute='',entryContextRun=0;
+  let forumRows=[],forumSignature='',entryDecision='none',entryRoute='',entryContextRun=0,entryInteracted=false;
   const forumCache=new Map();let forumBusy=false,forumStatus='',forumNavRun=0,forumTrace=null,forumLastLoad=0,inlinePost=null;
   const explorationCache=new Map();
-  let inertiaFrame=0,velocity={x:0,y:0},lastMotion=0;const PAN_GAIN=1.85,PINCH_GAIN=1.65,FRICTION_MS=245;
+  let inertiaFrame=0,velocity={x:0,y:0},lastMotion=0;const PAN_GAIN=1.85,PINCH_GAIN=1.65,FRICTION_MS=95,FLING_MAX_MS=300;
   const encountered=new Map();let encounteredChannel='';
   const camera={x:0,y:0,z:1},pointers=new Map();let pinch=null,dragged=false,suppressUntil=0;
   const canvas=el('section',undefined,shadow);canvas.className='canvas';canvas.hidden=true;canvas.setAttribute('aria-label','Conversation canvas');
@@ -986,9 +987,12 @@
   }
   function startInertia(){
     if(Math.hypot(velocity.x,velocity.y)<.12)return;
-    metrics.canvas.flings++;let last=performance.now();
+    // Keep a short physical continuation, never a second uncontrolled swipe.
+    const cap=Math.max(0,canvasView.clientHeight*.4),speed=Math.hypot(velocity.x,velocity.y),scale=Math.min(1,cap/(FRICTION_MS*speed));
+    velocity.x*=scale;velocity.y*=scale;
+    metrics.canvas.flings++;let last=performance.now();const began=last;
     function tick(now){
-      inertiaFrame=0;if(!canvasOpen||pointers.size)return;
+      inertiaFrame=0;if(!canvasOpen||pointers.size||now-began>=FLING_MAX_MS){velocity={x:0,y:0};return}
       const dt=Math.min(40,Math.max(1,now-last));last=now;
       const decay=Math.exp(-dt/FRICTION_MS),travel=FRICTION_MS*(1-decay);
       const x=camera.x,y=camera.y;
@@ -1059,7 +1063,7 @@
   }
   async function loadEntryFrontier(route){
     const initial=canvasRows[0]?.source.message;
-    if(initial)focusMessageCard(initial);
+    if(initial&&!entryInteracted)focusMessageCard(initial);
     metrics.canvas.explorationEntryLoads++;
     // Loading may extend the grid, but must not choose a new reading
     // position after entry. integrateHistory preserves the existing anchor.
@@ -1079,6 +1083,7 @@
   }
   function landOnExploration(route){
     if(!canvasOpen||canvasMode!=='messages'||route!==routeKey()||entryRoute===route||!canvasRows.length)return;
+    if(entryInteracted){entryRoute=route;entryDecision='user-position';return}
     const explicit=location.pathname.match(/^\/channels\/\d{15,22}\/\d{15,22}\/(\d{15,22})\/?$/)?.[1]||null;
     if(explicit&&!canvasRows.some(p=>p.source.message===explicit)){historyStatus='Waiting for requested message';scheduleCamera();return}
     entryRoute=route;
@@ -1319,9 +1324,12 @@
     const keep=Math.max(0,25-(slots.length-n));return n>=6?Math.max(0,n-Math.max(1,keep)):0;
   }
   const messageCards=new Map();
-  function renderCanvas(){
+  function renderCanvas(recomputeCollapse=false){
     const renderStats=metrics.canvas.cardRendering??={created:0,reused:0,removed:0};
-    collapsedSeen=showPreviouslySeen||exploration?.route!==routeKey()?0:seenSuffix(canvasSlots,exploration.prior);
+    // Only entry or an explicit collapse may hide more cards. A late page
+    // must never silently remove previously visible reading context.
+    const eligible=showPreviouslySeen||exploration?.route!==routeKey()?0:seenSuffix(canvasSlots,exploration.prior);
+    collapsedSeen=recomputeCollapse?eligible:Math.min(collapsedSeen,eligible);
     const shown=canvasSlots.slice(0,canvasSlots.length-collapsedSeen);
     const wanted=new Set(shown.filter(Boolean).map(p=>p.source.url)),ordered=[],measureNew=[];
     for(const [url,entry] of messageCards)if(!wanted.has(url)||entry.card.parentNode!==world){entry.card.remove();messageCards.delete(url);renderStats.removed++}
@@ -1378,7 +1386,7 @@
     const localSeen=seenSuffix(canvasSlots,exploration?.prior||new Set());
     if(priorCount||showPreviouslySeen&&localSeen){
       const strip=el('button',priorCount?'▸ '+priorCount+' loaded seen messages · '+exploration.prior.size+' previously seen in channel':'▾ Collapse '+localSeen+' loaded seen messages',world);strip.className='explored-strip';strip.style.left=margin+'px';strip.style.top=(margin+rowsHeight)+'px';strip.style.width=(cols*strideX-16)+'px';
-      strip.addEventListener('click',()=>{showPreviouslySeen=!showPreviouslySeen;renderCanvas();constrainCamera();scheduleCamera()});rowsHeight+=65;
+      strip.addEventListener('click',()=>{showPreviouslySeen=!showPreviouslySeen;renderCanvas(true);constrainCamera();scheduleCamera()});rowsHeight+=65;
     }
     canvasSize={w:margin*2+cols*strideX-16,h:margin*2+rowsHeight-16};
     world.style.width=canvasSize.w+'px';world.style.height=canvasSize.h+'px';renderOverview();
@@ -1479,7 +1487,7 @@
     if(!rows.length){historyStatus='Waiting for channel messages';scheduleCamera();return}
     const explicit=location.pathname.split('/')[4];const anchor=rows.findIndex(p=>p.source.message===explicit);
     canvasRows=anchor>=0?rows.slice(Math.max(0,anchor-50),anchor+51):rows.slice(-100);canvasSlots=[...canvasRows];messageCols=5;historyStatus='Drag past an edge for more';
-    positionCanvas();renderCanvas();const entry=routeKey();requestAnimationFrame(()=>{if(canvasOpen&&canvasMode==='messages'&&routeKey()===entry){fitReadingWidth();landOnExploration(entry)}});
+    positionCanvas();renderCanvas(true);const entry=routeKey();requestAnimationFrame(()=>{if(canvasOpen&&canvasMode==='messages'&&routeKey()===entry&&!entryInteracted){fitReadingWidth();landOnExploration(entry)}else if(canvasOpen&&canvasMode==='messages'&&routeKey()===entry)entryRoute=entry});
     record('canvas-filled',String(canvasRows.length));
   }
   function openCanvas(mode='messages'){
@@ -1487,7 +1495,7 @@
     if(mode==='servers'&&!readServers().length)throw Error('No native server entries recognized');
     if(canvasOpen&&canvasMode===mode)return;
     if(canvasOpen)closeCanvas();
-    canvasMode=mode;canvasOpen=true;canvas.hidden=false;canvasCopy.hidden=mode!=='messages';updateViewButtons();resetComposerIntent('canvas');
+    canvasMode=mode;entryInteracted=false;canvasOpen=true;canvas.hidden=false;canvasCopy.hidden=mode!=='messages';updateViewButtons();resetComposerIntent('canvas');
     positionCanvas();
     navigationFallback.hidden=true;
     if(mode==='servers'){renderServers(false);metrics.canvas.serverOpens++;requestAnimationFrame(()=>{if(canvasOpen&&canvasMode==='servers')fitCanvas()})}
@@ -1502,7 +1510,7 @@
         cardScrollOffsets.clear();for(const [k,v] of saved.offsets)cardScrollOffsets.set(k,v);
         historyEnds={...saved.ends,newer:false};
         historyStalls={...saved.stalls};historyStatus=saved.status;
-        Object.assign(camera,saved.camera);renderCanvas();
+        Object.assign(camera,saved.camera);collapsedSeen=saved.collapsedSeen??0;renderCanvas();
         rememberWindow(visibleRows(true));
         const added=integrateHistory([...encountered.values()],'both');
         if(added){historyStatus='+'+added+' messages from timeline';metrics.canvas.historyAdded+=added}
@@ -1520,7 +1528,7 @@
     if(layoutFrame){cancelAnimationFrame(layoutFrame);layoutFrame=0}layoutObserver?.disconnect();layoutTargets=[];lastCanvasGeometry=null;
     if(canvasMode==='messages'&&canvasRows.length&&canvasChannel){
       retainedCanvases.delete(canvasChannel);
-      retainedCanvases.set(canvasChannel,{rows:canvasRows,slots:canvasSlots,camera:{...camera},ends:{...historyEnds},stalls:{...historyStalls},exploration,showPreviouslySeen,offsets:new Map(cardScrollOffsets),status:historyBusy?'Drag past an edge for more':historyStatus});
+      retainedCanvases.set(canvasChannel,{rows:canvasRows,slots:canvasSlots,camera:{...camera},ends:{...historyEnds},stalls:{...historyStalls},exploration,showPreviouslySeen,collapsedSeen,offsets:new Map(cardScrollOffsets),status:historyBusy?'Drag past an edge for more':historyStatus});
       while(retainedCanvases.size>RETAINED_CHANNELS)retainedCanvases.delete(retainedCanvases.keys().next().value);
     }
     historyGeneration++;historyBusy=false;historyObserved=null;lateHistory=null;edgeDirection='';edgeTravel=0;prefetchIntent='';prefetchFrontiers={older:'',newer:''};queuedHistoryDirection='';historyHandoff=false;forumBusy=false;forumNavRun++;navigationFallback.hidden=true;stopInertia();canvasOpen=false;canvas.hidden=true;detail.hidden=true;pointers.clear();pinch=null;dragged=false;delete canvasView.dataset.cardScroll;
@@ -2062,12 +2070,13 @@
     const n=old.length+recent.length+middle.length;if(!n)return 0;
     // Newer history belongs after the seen suffix: show it before reflowing.
     if(recent.length&&collapsedSeen)showPreviouslySeen=true;
+    const readingAnchor=viewportAnchor(),beforeCamera={...camera},beforeVisible=canvasSlots.length-collapsedSeen;
     if(middle.length){
       // Internal gaps require a compact reflow. Preserve the card closest to
       // the reading viewport, rather than jumping to an unrelated date.
-      const anchor=viewportAnchor();
+      const anchor=readingAnchor;
       canvasRows=chronological([...canvasRows,...old,...middle,...recent]);canvasSlots=[...canvasRows];
-      if(anchor){const i=canvasSlots.findIndex(p=>p.source.url===anchor.url);if(i>=0){camera.x+=(anchor.x-(i%messageCols)*316)*camera.z;camera.y+=(anchor.y-Math.floor(i/messageCols)*190)*camera.z}}
+      if(anchor){const i=canvasSlots.findIndex(p=>p?.source.url===anchor.url);if(i>=0){camera.x+=(anchor.x-(i%messageCols)*316)*camera.z;camera.y+=(anchor.y-Math.floor(i/messageCols)*190)*camera.z}}
       metrics.canvas.historyGapFilled+=middle.length;
     }else{
       if(old.length){const blanks=(messageCols-old.length%messageCols)%messageCols;canvasSlots=[...old,...Array(blanks).fill(null),...canvasSlots];camera.y-=Math.ceil(old.length/messageCols)*190*camera.z}
@@ -2075,7 +2084,9 @@
       canvasRows=chronological([...canvasRows,...old,...recent]);
     }
     if(old.length)historyEnds.older=false;if(recent.length)historyEnds.newer=false;
-    renderCanvas();constrainCamera();scheduleCamera();return n;
+    renderCanvas();constrainCamera();
+    if(readingAnchor){const i=canvasSlots.findIndex(p=>p?.source.url===readingAnchor.url);if(i>=0&&i<canvasSlots.length-collapsedSeen){const dx=camera.x+(i%messageCols)*316*camera.z-(beforeCamera.x+readingAnchor.x*beforeCamera.z),dy=camera.y+Math.floor(i/messageCols)*190*camera.z-(beforeCamera.y+readingAnchor.y*beforeCamera.z);const drift=Math.round(Math.hypot(dx,dy));metrics.canvas.maxHistoryAnchorDrift=Math.max(metrics.canvas.maxHistoryAnchorDrift||0,drift);if(drift>3)record('history-anchor-drift',JSON.stringify({dx:Math.round(dx),dy:Math.round(dy),added:n,middle:middle.length,beforeVisible,afterVisible:canvasSlots.length-collapsedSeen}))}else{metrics.canvas.historyAnchorLost=(metrics.canvas.historyAnchorLost||0)+1;record('history-anchor-lost',String(n))}}
+    scheduleCamera();return n;
   }
   function dateRange(rows){
     if(!rows.length)return {first:null,last:null};
@@ -2299,7 +2310,7 @@
   canvasView.addEventListener('touchmove',e=>{if(pointers.size&&e.cancelable)e.preventDefault()},{passive:false});
   canvasView.addEventListener('pointerdown',e=>{
     if(e.pointerType==='mouse'&&e.button!==0)return;
-    stopInertia();lastMotion=performance.now();edgeDirection='';edgeTravel=0;
+    entryInteracted=true;stopInertia();lastMotion=performance.now();edgeDirection='';edgeTravel=0;
     const preview=cardForGesture(e.target);
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false,preview,previewUrl:preview?.dataset.cardUrl||'',gesture:null});
     if(pointers.size===2){delete canvasView.dataset.cardScroll;for(const p of pointers.values())p.gesture='canvas';const m=midpoint();pinch={d:m.d,z:camera.z,wx:(m.x-camera.x)/camera.z,wy:(m.y-camera.y)/camera.z};dragged=true;metrics.canvas.pinches++}
@@ -2329,7 +2340,7 @@
   }
   window.addEventListener('pointerup',endCanvasPointer);window.addEventListener('pointercancel',endCanvasPointer);
   canvasView.addEventListener('click',e=>{if(Date.now()<suppressUntil){e.preventDefault();e.stopPropagation()}},true);
-  canvasView.addEventListener('wheel',e=>{e.preventDefault();const r=canvasView.getBoundingClientRect();if(e.ctrlKey||e.metaKey)zoomCanvas(camera.z*Math.exp(-Math.max(-110,Math.min(110,e.deltaY))*.015),e.clientX-r.left,e.clientY-r.top);else{const unit=e.deltaMode===1?16:e.deltaMode===2?canvasView.clientHeight:1;const preview=cardForGesture(e.target);if(preview&&Math.abs(e.deltaY)>Math.abs(e.deltaX)&&canScrollCard(preview.scrollTop,preview.scrollHeight,preview.clientHeight,-e.deltaY)){stopInertia();metrics.canvas.cardScrolls++;scrollCard(preview,e.deltaY*unit/camera.z);return}stopInertia();trackHistoryEdge(-e.deltaY*unit*1.65);camera.x-=e.deltaX*unit*1.65;camera.y-=e.deltaY*unit*1.65;constrainCamera();consumeHistoryEdge();metrics.canvas.pans++;scheduleCamera()}},{passive:false});
+  canvasView.addEventListener('wheel',e=>{entryInteracted=true;e.preventDefault();const r=canvasView.getBoundingClientRect();if(e.ctrlKey||e.metaKey)zoomCanvas(camera.z*Math.exp(-Math.max(-110,Math.min(110,e.deltaY))*.015),e.clientX-r.left,e.clientY-r.top);else{const unit=e.deltaMode===1?16:e.deltaMode===2?canvasView.clientHeight:1;const preview=cardForGesture(e.target);if(preview&&Math.abs(e.deltaY)>Math.abs(e.deltaX)&&canScrollCard(preview.scrollTop,preview.scrollHeight,preview.clientHeight,-e.deltaY)){stopInertia();metrics.canvas.cardScrolls++;scrollCard(preview,e.deltaY*unit/camera.z);return}stopInertia();trackHistoryEdge(-e.deltaY*unit*1.65);camera.x-=e.deltaX*unit*1.65;camera.y-=e.deltaY*unit*1.65;constrainCamera();consumeHistoryEdge();metrics.canvas.pans++;scheduleCamera()}},{passive:false});
   window.addEventListener('resize',()=>{if(canvasOpen)positionCanvas()});
   window.addEventListener('keydown',e=>{if(e.key==='Escape'&&canvasOpen){if(!noteEditor.hidden){closeNoteEditor()}else if(inlinePost)closeInlinePost().catch(err=>fail('inline-post-close',err));else if(!detail.hidden)detail.hidden=true;else if(canvasMode==='servers')restoreReading();else chooseReadingView('timeline').catch(err=>fail('reading-view',err))}});
   function stage(rows,origin='selection'){
@@ -2426,7 +2437,7 @@
       if(label)node.dataset.dwLabel=label;else delete node.dataset.dwLabel;
     }
     rememberWindow(encounteredRows);observeNativeWindow(encounteredRows);if(inlinePost&&canvasOpen&&canvasMode==='posts'){updateInlinePost(encounteredRows)}else if(nativeForumIndex()&&focus&&readingView==='canvas'&&(!canvasOpen||canvasMode==='messages'||canvasMode==='posts')){const posts=readForumPosts();if(posts.length){if(!canvasOpen||canvasMode!=='posts')openCanvas('posts');else syncForumWindow(posts)}else if(canvasOpen&&canvasMode!=='posts')closeCanvas()}else if(canvasOpen&&canvasMode==='posts'&&forumThreadRoute()){openCanvas('messages')}else if(canvasOpen&&canvasMode==='messages'&&!canvasRows.length)fillMessageCanvas();
-    if(canvasOpen&&canvasMode==='messages'&&entryRoute!==routeKey()&&canvasRows.length&&!historyBusy){const id=location.pathname.split('/')[4];if(id&&encounteredRows.some(p=>p.source.message===id)){if(!canvasRows.some(p=>p.source.message===id)){canvasRows=chronological(encounteredRows);canvasSlots=[...canvasRows];renderCanvas();fitReadingWidth()}landOnExploration(routeKey())}}
+    if(canvasOpen&&canvasMode==='messages'&&!entryInteracted&&entryRoute!==routeKey()&&canvasRows.length&&!historyBusy){const id=location.pathname.split('/')[4];if(id&&encounteredRows.some(p=>p.source.message===id)){if(!canvasRows.some(p=>p.source.message===id)){canvasRows=chronological(encounteredRows);canvasSlots=[...canvasRows];renderCanvas();fitReadingWidth()}landOnExploration(routeKey())}}
     if(lateHistory)collectLateHistory(encounteredRows);
     refreshCanvasMedia(encounteredRows);
     if(!historyBusy&&canvasOpen&&canvasMode==='messages'&&encounteredRows.length&&confirmBeginning(encounteredRows)&&lastHistoryDirection==='older'){historyStatus='Beginning of channel';scheduleCamera()}
