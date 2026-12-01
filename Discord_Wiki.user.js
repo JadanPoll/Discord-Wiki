@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.23
+// @version      0.15.24
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.23', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.24', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -1864,6 +1864,30 @@
     }while(performance.now()<end);
     return nativeScroller();
   }
+  // Native ir.getOffsetToTriggerLoading: topPlaceholderHeight + 500
+  // (or -18 when unread); bottom: max - bottomPlaceholderHeight - 500.
+  // First/last mounted row bounds conservatively enclose neither spacer.
+  // A position strictly inside both bounds is outside both trigger regions,
+  // even if some messages have been virtualized away.
+  function neutralHistoryPosition(n,dir){
+    const list=document.querySelector('[data-list-id="chat-messages"]');
+    if(!list||!n.contains(list))return null;
+    const top=n.scrollTop,height=n.clientHeight,max=Math.max(0,n.scrollHeight-height);
+    const origin=n.getBoundingClientRect().top+n.clientTop;
+    let first=Infinity,last=-Infinity;
+    for(const row of list.children){
+      if(!row.matches(PACKET_ROW))continue;
+      const rect=row.getBoundingClientRect();if(rect.height<=0)continue;
+      first=Math.min(first,top+rect.top-origin);last=Math.max(last,top+rect.bottom-origin);
+    }
+    const lo=Math.max(0,Math.ceil(first+502)),hi=Math.min(max,Math.floor(last-height-502));
+    if(!Number.isFinite(lo)||!Number.isFinite(hi)||hi-lo<4)return null;
+    // Nearest neutral position in the requested direction, with a genuine
+    // change from the current position. Keep the excursion small.
+    let target=dir==='older'?lo:hi;
+    if(Math.abs(target-top)<3)target=dir==='older'?Math.min(hi,lo+16):Math.max(lo,hi-16);
+    return {lo,hi,target,first:Math.round(first),last:Math.round(last)};
+  }
   async function driveNativeHistory(dir,active,trace,deadline=Infinity,rearm=false){
     // Move in overlapping viewport-sized steps rather than skipping an entire
     // virtualized list. Stop on evidence of progress or native loading.
@@ -1871,15 +1895,29 @@
     if(nativeHistoryState(n).busy)return 'already-loading';
     let max=Math.max(0,n.scrollHeight-n.clientHeight),edge=dir==='older'?0:max;
     if((rearm||Math.abs(n.scrollTop-edge)<2)&&max>4){
-      // Leave the edge loading region before returning toward it. On a
-      // stalled frontier this is a deliberately bounded recovery, not a loop.
-      const inset=Math.min(max,Math.max(80,Math.round(n.clientHeight*2.5)));
-      const before=scrollSnapshot(n);
-      n.scrollTop=dir==='older'?inset:max-inset;metrics.canvas.historyRearms++;trace.rearmed=true;
-      const settled=await settleNativeScroll(active,deadline);if(!active())return 'cancelled';
-      const rows=visibleRows(true);rememberWindow(rows);
-      boundedPush(trace.driverSteps,{kind:rearm?'recovery-rearm':'rearm',before,after:scrollSnapshot(settled),range:historyRange(rows)},14);
-      if(nativeHistoryState(nativeScroller()).busy)return 'loading-after-rearm';
+      const neutral=neutralHistoryPosition(n,dir),before=scrollSnapshot(n),events=trace.scrollEvents||0;
+      if(neutral){
+        // The native handler clears its pause only on a changed position
+        // outside the trigger regions. Observe the actual result before
+        // proceeding toward the edge.
+        n.scrollTop=neutral.target;metrics.canvas.historyRearms++;trace.rearmed=true;
+        const settled=await settleNativeScroll(active,deadline);if(!active())return 'cancelled';
+        const rows=visibleRows(true);rememberWindow(rows);
+        const after=scrollSnapshot(settled),current=settled&&neutralHistoryPosition(settled,dir);
+        const outside=!!current&&after.top>=current.lo&&after.top<=current.hi;
+        const eventCount=(trace.scrollEvents||0)-events;
+        const confirmed=outside&&eventCount>0&&Math.abs(after.top-before.top)>=2;
+        boundedPush(trace.driverSteps,{kind:'neutral-rearm',before,after,neutral,current,outside,eventCount,confirmed,range:historyRange(rows)},14);
+        if(confirmed)metrics.canvas.historyNeutralRearms=(metrics.canvas.historyNeutralRearms||0)+1;
+        if(nativeHistoryState(nativeScroller()).busy)return 'loading-after-rearm';
+        if(!confirmed&&rearm)return 'neutral-rearm-unconfirmed';
+      }else if(rearm){
+        // Short or virtualized windows may not expose a demonstrably neutral
+        // region. Native user input is the other explicit release condition.
+        // Do not pretend an arbitrary displacement clears the pause.
+        boundedPush(trace.driverSteps,{kind:'neutral-unavailable',before},14);
+        return 'neutral-unavailable';
+      }
     }
     let movement=0;
     for(let i=0;i<10;i++){
@@ -2104,6 +2142,11 @@
         if(dir==='older'&&confirmBeginning(visibleRows(true))){finish('channel-beginning','Beginning of channel');return}
         if(driverResult==='traversing'){metrics.canvas.historyTraversals++;historyStatus='Moving through native history · '+dir;scheduleCamera();continue}
         if(driverResult==='time-budget'){finish(driverResult,'History observation budget reached');return;}
+        if(['neutral-unavailable','neutral-rearm-unconfirmed'].includes(driverResult)){
+          // Native loading may still have completed during the attempted move.
+          const state=nativeHistoryState(nativeScroller());
+          if(!state.busy&&dir==='older'&&confirmBeginning(visibleRows(true))){finish('channel-beginning','Beginning of channel');return}
+        }
         // Examine immediately, then wake on relevant native DOM changes.
         // Keep the previous idle and loading observation budgets, including
         // a deadline sample for changes that do not emit a matching mutation.
@@ -2130,12 +2173,12 @@
         const frontier=(dir==='older'?canvasRows[0]:canvasRows.at(-1))?.source.message;
         if(!pending&&nativeScroller()&&['scroll-not-moving','edge-reached','step-budget','native-loading','already-loading','loading-after-rearm'].includes(driverResult)&&frontier&&frontier!==recoveredFrontier&&deadline-performance.now()>2500){
           recoveredFrontier=frontier;batch.recoveryAttempts++;metrics.canvas.historyRecoveryAttempts++;rearmNext=true;recoveryInFlight=true;
-          historyStatus='Repositioning history · '+batch.added+'/'+batch.target;noteFallback('history loading',driverResult,'bounded native edge rearm');record('history-recovery',dir);scheduleCamera();continue;
+          historyStatus='Repositioning history · '+batch.added+'/'+batch.target;noteFallback('history loading',driverResult,'source-derived neutral-region rearm');record('history-recovery',dir);scheduleCamera();continue;
         }
         metrics.canvas.historyEmpty++;metrics.canvas.historyStalled++;historyStalls[dir]++;
         if(pending)metrics.canvas.historyPendingTimeouts++;
         lateHistory={generation:gen,route:routeKey(),dir,until:performance.now()+30000,remaining:remaining(),added:batch.added};
-        finish(pending?'native-still-loading':driverResult==='scroll-not-moving'?'scroll-not-moving':historyTrace.scrollEvents===0?'no-native-scroll-event':seenBusy?'loading-ended-without-new-window':'native-scroll-without-new-window',pending?'Discord still loading · watching for messages':driverResult==='scroll-not-moving'?'Discord scroll stalled · use Timeline to continue natively':'No further '+dir+' messages observed · boundary unconfirmed');
+        finish(pending?'native-still-loading':driverResult==='scroll-not-moving'?'scroll-not-moving':historyTrace.scrollEvents===0?'no-native-scroll-event':seenBusy?'loading-ended-without-new-window':'native-scroll-without-new-window',pending?'Discord still loading · watching for messages':['neutral-unavailable','neutral-rearm-unconfirmed'].includes(driverResult)?'Native scroll pause · continue in Timeline':driverResult==='scroll-not-moving'?'Discord scroll stalled · use Timeline to continue natively':'No further '+dir+' messages observed · boundary unconfirmed');
         if(!pending)noteFallback('history loading',historyTrace.outcome,'continue in native Timeline');
         record('history-empty',dir);return;
       }
