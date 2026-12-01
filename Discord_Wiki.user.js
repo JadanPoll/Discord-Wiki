@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.16
+// @version      0.15.17
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.16', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.17', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -722,21 +722,59 @@
       if(title||description)embeds.push({title,description});if(embeds.length>=3)break;
     }return {images,embeds,pendingImages,unavailableImages,imageCaptions};
   }
+  // A mounted message row is the extraction unit. Discard its cached packet
+  // only when its own DOM changes, the native list changes, or identity changes.
+  let packetList=null,packetCache=new WeakMap();
+  const packetStats=metrics.domPackets={extracted:0,reused:0,invalidated:0,listChanges:0};
+  const PACKET_ROW='li[id^="chat-messages-"]';
+  function invalidatePackets(records){
+    for(const m of records){
+      const target=m.target.nodeType===1?m.target:m.target.parentElement;
+      if(!target||target.closest('.dw-native-marks'))continue;
+      const changed=[...m.addedNodes,...m.removedNodes];
+      if(changed.length&&changed.every(n=>n.nodeType===1&&n.matches('.dw-native-marks')))continue;
+      const row=target.closest(PACKET_ROW);
+      if(row&&packetCache.delete(row))packetStats.invalidated++;
+    }
+  }
+  const packetObserver=new MutationObserver(invalidatePackets);
+  function packetMediaLoad(e){
+    if(e.target?.tagName!=='IMG')return;
+    const row=e.target.closest(PACKET_ROW);
+    if(row&&packetCache.delete(row)){packetStats.invalidated++;scheduleScan()}
+  }
+  function preparePacketCache(list){
+    if(list!==packetList){
+      packetObserver.disconnect();packetList?.removeEventListener('load',packetMediaLoad,true);
+      packetCache=new WeakMap();packetList=list;packetStats.listChanges++;
+      if(list){
+        packetObserver.observe(list,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['id','src','srcset','href','alt','class','style','hidden','aria-label','datetime']});
+        list.addEventListener('load',packetMediaLoad,true);
+      }
+    }else invalidatePackets(packetObserver.takeRecords());
+  }
   function messagePacket(node,source){
-    const row=node.closest('li[id^="chat-messages-"]');
+    const row=node.closest(PACKET_ROW),list=row?.parentElement;
+    preparePacketCache(list||null);
+    const cached=row&&packetCache.get(row);
+    if(cached&&cached.node===node&&cached.packet.source.url===source.url&&cached.focus===focus){packetStats.reused++;return cached.packet}
+    packetStats.extracted++;
     const author=row?.querySelector('h3 [class*="username_"]');
     const time=row?.querySelector('time[datetime]');
     const reply=row?.querySelector('[class*="repliedMessage_"]');
     const date=new Date(Number(BigInt(source.message)>>22n)+1420070400000);
-    return {source,text:node.innerText||node.textContent||'',author:author?.textContent?.trim()||null,
+    const result={source,text:node.innerText||node.textContent||'',author:author?.textContent?.trim()||null,
       timestamp:Number.isFinite(date.getTime())?date.toISOString():time?.getAttribute('datetime')||null,
       reply:reply?.innerText?.trim().slice(0,1000)||null,
       attachments:row?.querySelectorAll('[class*="attachment_"],[class*="embedFull_"],[class*="mosaicItem_"],[class*="fileWrapper_"]').length||0,media:messageMedia(row)};
+    if(row)packetCache.set(row,{node,focus,packet:result});return result;
   }
   function packetJSON(p){return {url:p.source.url,text:p.text,author:p.author,timestamp:p.timestamp,reply:p.reply,attachments:p.attachments}}
   function visibleRows(loaded=false){
     const result=[],seen=new Set();
-    for(const node of document.querySelectorAll('[id^="message-content-"]')){
+    const list=document.querySelector('[data-list-id="chat-messages"]');if(!list)return result;
+    preparePacketCache(list);
+    for(const node of list.querySelectorAll('[id^="message-content-"]')){
       if(!loaded){const r=node.getBoundingClientRect();if(r.bottom<=0||r.top>=innerHeight||r.width===0||r.height===0)continue;}
       const source=sourceFor(node);if(source&&!seen.has(keyOf(source))){seen.add(keyOf(source));result.push(messagePacket(node,source));}
     }
@@ -845,9 +883,11 @@
       const b=el('button',undefined,parent);b.type='button';b.className='mark-action';b.dataset.dwMarkUrl=p.source.url;b.dataset.dwMarkKind=kind;
       b.addEventListener('click',async e=>{
         e.stopPropagation();e.preventDefault();if(Date.now()<suppressUntil&&canvasOpen)return;
-        if(kind==='note'){editMarkNote(p);return}
+        const row=native?b.closest(PACKET_ROW):null,content=row?.querySelector('[id="message-content-'+p.source.message+'"]');
+        const current=content&&sourceFor(content)?.url===p.source.url?messagePacket(content,p.source):p;
+        if(kind==='note'){editMarkNote(current);return}
         if(b.disabled)return;b.disabled=true;
-        try{await mutateMark(p,m=>({favorite:!m.favorite}));metrics.marks.favorite++}catch(err){fail('favorite',err);notifyMarkError()}finally{b.disabled=false}
+        try{await mutateMark(current,m=>({favorite:!m.favorite}));metrics.marks.favorite++}catch(err){fail('favorite',err);notifyMarkError()}finally{b.disabled=false}
       });syncMarkButton(b);
     }
   }
@@ -883,7 +923,15 @@
   function refreshCanvasMedia(rows){
     if(!canvasOpen||canvasMode!=='messages'||historyBusy||pointers.size||inertiaFrame||!detail.hidden||!noteEditor.hidden)return;
     const byId=new Map(rows.map(p=>[p.source.url,p])),changed=new Map();
-    for(const p of canvasRows){const q=byId.get(p.source.url);if(q&&(p.nativeStore&&!q.nativeStore||mediaImproved(p,q)))changed.set(p.source.url,q)}
+    for(const p of canvasRows){
+      const q=byId.get(p.source.url);if(!q||p===q)continue;
+      if(p.nativeStore&&!q.nativeStore||mediaImproved(p,q))changed.set(p.source.url,q);
+      else if(p.text!==q.text||p.reply!==q.reply||q.author&&p.author!==q.author||p.attachments!==q.attachments){
+        // Preserve previously resolved lazy media when the native row has
+        // only a partial accessory representation.
+        changed.set(p.source.url,{...q,author:q.author||p.author,media:mediaImproved(q,p)&&p.attachments===q.attachments?p.media:q.media});
+      }
+    }
     if(!changed.size)return;
     const update=p=>p?(changed.get(p.source.url)||p):p;
     canvasRows=canvasRows.map(update);canvasSlots=canvasSlots.map(update);renderCanvas();scheduleCamera();
@@ -894,6 +942,9 @@
     if(key===nativeStoreRoute&&now-nativeStoreReadAt<120)return [];
     nativeStoreRoute=key;nativeStoreReadAt=now;
     const node=document.documentElement,attr='data-dw-native-store-result',reads=nativeStoreState.reads+1;
+    // A missing startup marker means there is no bridge to query. Recheck the
+    // cheap marker on later reads so a late-starting optional companion works.
+    if(!node.hasAttribute('data-dw-native-batch')){nativeStoreState={status:'companion-not-detected',count:0,recognized:0,reads:nativeStoreState.reads};return []}
     try{
       node.removeAttribute(attr);
       node.dispatchEvent(new Event('dw-native-store-read'));
@@ -1815,6 +1866,30 @@
     metrics.canvas.historyWindowChanges++;
     boundedPush(nativeWindowEvidence,{at:Math.round(performance.now()),view:canvasOpen?canvasMode:'timeline',driver:historyBusy,range:historyRange(rows),scroll:scrollSnapshot(n),busy:nativeHistoryState(n).busy},24);
   }
+  // Jump across the contiguous run of rows already mounted around the
+  // viewport. Never leap over an unmounted gap in the virtualized list.
+  function mountedScrollTarget(n,dir){
+    const list=document.querySelector('[data-list-id="chat-messages"]');
+    if(!list||!n.contains(list))return null;
+    const top=n.scrollTop,height=n.clientHeight,max=Math.max(0,n.scrollHeight-height);
+    const box=n.getBoundingClientRect(),origin=box.top+n.clientTop;
+    const spans=[];
+    for(const row of list.children){
+      if(!row.matches(PACKET_ROW))continue;
+      const r=row.getBoundingClientRect();if(r.height<=0)continue;
+      spans.push([top+r.top-origin,top+r.bottom-origin]);
+    }
+    spans.sort((a,b)=>a[0]-b[0]);
+    const runs=[];
+    for(const span of spans){
+      const tail=runs.at(-1);
+      if(tail&&span[0]-tail[1]<=48)tail[1]=Math.max(tail[1],span[1]);else runs.push(span);
+    }
+    const run=runs.find(([a,b])=>b>top&&a<top+height);
+    if(!run)return null;
+    const target=Math.max(0,Math.min(max,dir==='older'?run[0]:run[1]-height));
+    return (dir==='older'?top-target:target-top)>Math.max(60,height*.8)?target:null;
+  }
   function nextNativeScroll(top,max,height,dir){
     const step=Math.max(60,Math.round(height*.8));
     return Math.max(0,Math.min(max,top+(dir==='older'?-step:step)));
@@ -1857,13 +1932,14 @@
       max=Math.max(0,n.scrollHeight-n.clientHeight);edge=dir==='older'?0:max;
       if(Math.abs(n.scrollTop-edge)<2)return 'edge-reached';
       const before=scrollSnapshot(n),events=trace.scrollEvents||0;
-      const target=nextNativeScroll(n.scrollTop,max,n.clientHeight,dir);
+      const mounted=mountedScrollTarget(n,dir),target=mounted??nextNativeScroll(n.scrollTop,max,n.clientHeight,dir);
+      if(mounted!==null)metrics.canvas.mountedJumps=(metrics.canvas.mountedJumps||0)+1;
       n.scrollTop=target;metrics.canvas.historyDriverSteps++;
       await wait(140);if(!active())return 'cancelled';
       const rows=visibleRows(true);rememberWindow(rows);
       const current=nativeScroller(),after=scrollSnapshot(current),range=historyRange(rows);
       if(current===n)movement+=Math.max(0,dir==='older'?before.top-after.top:after.top-before.top);
-      boundedPush(trace.driverSteps,{kind:'step',target:Math.round(target),before,after,events:(trace.scrollEvents||0)-events,range,busy:nativeHistoryState(current).busy},14);
+      boundedPush(trace.driverSteps,{kind:mounted!==null?'mounted-jump':'step',target:Math.round(target),before,after,events:(trace.scrollEvents||0)-events,range,busy:nativeHistoryState(current).busy},14);
       const candidates=historyCandidates([...historyObserved.values()],dir);
       if(candidates.older.length+candidates.gap.length+candidates.newer.length){metrics.canvas.historyDriverProgress++;return 'new-window'}
       if(nativeHistoryState(current).busy)return 'native-loading';
@@ -2066,6 +2142,7 @@
       // recovery from a native scroll that did not advance.
       const already=visibleRows(true);rememberWindow(already);
       progress(integrateHistory([...encountered.values()],dir,remaining()),'cache');
+      if(dir==='older'&&confirmBeginning(already)){finish('channel-beginning','Beginning of channel');return}
       let fallbackReason=nativeStoreRoute!==route?'store-not-read':nativeStoreState.status;
       if(remaining()>0&&active()&&nativeStoreRoute===route&&nativeStoreState.status==='ok'){
         fallbackReason='frontier-mismatch';
@@ -2281,11 +2358,12 @@
     const encounteredRows=[];
     for(const node of document.querySelectorAll('[id^="message-content-"]')){
       const source=sourceFor(node),row=node.closest('li[id^="chat-messages-"]');
-      const text=(node.innerText||node.textContent||'').trim();
+      const p=row&&source?messagePacket(node,source):null;
+      const text=(p?.text??(node.innerText||node.textContent||'')).trim();
       const protectedContent=node.querySelector('a,code,pre,img:not(.emoji),video')||row?.querySelector('[class*="attachment"],[class*="repliedMessage"],[class*="sticker"],[class*="embed"]');
       if(source&&!protectedContent&&(lowSignal(text)||(!text&&node.querySelector('img.emoji'))))node.dataset.dwLow='1';else delete node.dataset.dwLow;
       if(row&&source){
-        const p=messagePacket(node,source);encounteredRows.push(p);
+        encounteredRows.push(p);
         let marks=row.querySelector('.dw-native-marks');if(marks?.dataset.source!==source.url){marks?.remove();marks=el('span',undefined);marks.className='dw-native-marks';marks.dataset.source=source.url;node.insertAdjacentElement('afterend',marks);addMarkControls(marks,p,true)}
         const n=text.length;const level=n>=400?'3':n>=150?'2':n>=60?'1':'';
         const article=row.querySelector('[role="article"]');
