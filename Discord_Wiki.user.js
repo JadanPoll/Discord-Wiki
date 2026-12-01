@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Discord Wiki — Sparse Explorer
 // @namespace    https://github.com/JadanPoll/Discord-Wiki
-// @version      0.15.11
+// @version      0.15.12
 // @description  Source-backed topics and selective reading inside Discord. No account credentials or background retrieval.
 // @match        https://discord.com/*
 // @run-at       document-end
@@ -17,7 +17,7 @@
 (async function () {
   'use strict';
   if(window.top!==window.self)return;
-  const VERSION = '0.15.11', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
+  const VERSION = '0.15.12', KEY = 'dw-sparse-v1', ROOT = 'dw-sparse-explorer';
   if(document.getElementById(ROOT)||document.getElementById('dw-boot'))return;
   // Independent diagnostics: mount before the storage/application layer.
   const started=new Date().toISOString(),journal=[],failures=[];
@@ -629,7 +629,7 @@
   btn(footer,'Copy JSON',async()=>{await copy(JSON.stringify(await latest(),null,2),'text');status('Workspace copied (links + your notes).')});
   btn(footer,'Import JSON',async()=>{const raw=prompt('Paste exported workspace JSON to merge');if(raw===null)return;await merge(normalize(JSON.parse(raw)));status('Merged workspace.')});
   // Diagnostics already has an independent persistent launcher.
-  extraReport=()=>({nativeStore:nativeStoreState,nativeBatch:(()=>{try{const raw=document.documentElement.getAttribute('data-dw-native-batch');return raw?JSON.parse(raw):{status:'companion-not-detected',target:100}}catch{return {status:'invalid-companion-report'}}})(),storageMode:storage,topics:Object.keys(data.topics).length,sources:Object.keys(data.sources).length,conversations:data.conversations.length,staged:packet.length,packetOrigin,stagedCharacters:packet.reduce((n,p)=>n+p.text.length,0),nativeListCount:count('[data-list-id="chat-messages"]'),nativeRowCount:count('[data-list-id="chat-messages"] > li[id^="chat-messages-"]'),storageWarning:!!warning,marks:Object.keys(data.marks).length,noteEditor:{open:!noteEditor.hidden,focused:document.activeElement===noteField},markKinds:Object.values(data.marks).reduce((a,m)=>(a[m.kind]=(a[m.kind]||0)+1,a),{}),focus,recognition:recognitionReport(),geometry:geometryReport(),canvas:{open:canvasOpen,readingView,columns:messageCols,mode:canvasMode,geometry:lastCanvasGeometry,serverCards:{folders:serverRows.filter(x=>x.folder).length,groupedMembers:serverRows.filter(x=>!x.folder&&x.folderId).length,coloredParents:canvasMode==='servers'?world.querySelectorAll('[data-folder-role="parent"]').length:null,coloredChildren:canvasMode==='servers'?world.querySelectorAll('[data-folder-role="child"]').length:null,markable:serverRows.filter(x=>x.folder?!!markSource('dw-folder:'+x.id):isId(x.id)).length,renderedControls:canvasMode==='servers'?world.querySelectorAll('.server-card .canvas-markbar').length:null},serverEntries:serverRows.length,forum:{nativeIndex:nativeForumIndex(),recognized:readForumPosts().length,displayed:canvasMode==='posts'?forumRows.length:0,trace:forumTrace},navigationDocument:{type:navigationBoot,previousExit:previousNavigation,lastIntent:lastNavigationIntent},diagnosticCopy,world:[canvasSize.w,canvasSize.h],messages:canvasRows.length,logicalBatchTarget:HISTORY_BATCH,sessionLimit:HISTORY_LIMIT,media:{cards:canvasRows.filter(p=>p.media?.images.length||p.media?.embeds.length).length},exploration:{entryDecision,known:exploration?.entry.known.size||0,overviewRegions:overviewBins.length,seen:exploration?.seen.size||0,previouslySeen:exploration?.prior.size||0,loadedPreviouslySeen:canvasRows.filter(p=>exploration?.prior.has(p.source.message)).length,collapsed:collapsedSeen,loading:!!explorationLoading},historyBusy,historyStatus,historyEnds,historyStalls,historyTrace:summarizeHistoryTrace(historyTrace),recentHistory:historyEvidence,nativeWindowEvidence,nativeScrollEvidence,lateWatch:!!lateHistory,canvasRange:dateRange(canvasRows),nativeRange:historyRange(visibleRows(true)),retainedMessages:retainedCanvas?.rows.length||0,nativeScroller:(()=>{const n=nativeScroller();return n?{top:Math.round(n.scrollTop),height:n.clientHeight,scrollHeight:n.scrollHeight}:null})(),encountered:encountered.size,zoom:Math.round(camera.z*100)/100,x:Math.round(camera.x),y:Math.round(camera.y),width:canvasView.clientWidth,height:canvasView.clientHeight},notebook:{communitiesOpen,accountGeometry,cleanNames:count('[data-dw-clean-name]'),densityCards:count('[data-dw-density]'),channelIcons:effectReport('#channels a[href^="/channels/"] [class*="iconContainer_"]'),themeBackground:getComputedStyle(document.querySelector('main[class*="chatContent_"]')||document.body).backgroundColor},effects:{reactions:effectReport('[class*="reactions_"]'),emoji:effectReport('[id^="message-content-"] img.emoji'),lowSignal:effectReport('[data-dw-low]'),avatarDecorations:effectReport('[class*="avatarDecoration_"]'),inlineLabels:count('[data-dw-label]')},indexEntries:index.children.length});
+  extraReport=()=>({retainedChannels:retainedCanvases.size,nativeStore:nativeStoreState,nativeBatch:(()=>{try{const raw=document.documentElement.getAttribute('data-dw-native-batch');return raw?JSON.parse(raw):{status:'companion-not-detected',target:100}}catch{return {status:'invalid-companion-report'}}})(),storageMode:storage,topics:Object.keys(data.topics).length,sources:Object.keys(data.sources).length,conversations:data.conversations.length,staged:packet.length,packetOrigin,stagedCharacters:packet.reduce((n,p)=>n+p.text.length,0),nativeListCount:count('[data-list-id="chat-messages"]'),nativeRowCount:count('[data-list-id="chat-messages"] > li[id^="chat-messages-"]'),storageWarning:!!warning,marks:Object.keys(data.marks).length,noteEditor:{open:!noteEditor.hidden,focused:document.activeElement===noteField},markKinds:Object.values(data.marks).reduce((a,m)=>(a[m.kind]=(a[m.kind]||0)+1,a),{}),focus,recognition:recognitionReport(),geometry:geometryReport(),canvas:{open:canvasOpen,readingView,columns:messageCols,mode:canvasMode,geometry:lastCanvasGeometry,serverCards:{folders:serverRows.filter(x=>x.folder).length,groupedMembers:serverRows.filter(x=>!x.folder&&x.folderId).length,coloredParents:canvasMode==='servers'?world.querySelectorAll('[data-folder-role="parent"]').length:null,coloredChildren:canvasMode==='servers'?world.querySelectorAll('[data-folder-role="child"]').length:null,markable:serverRows.filter(x=>x.folder?!!markSource('dw-folder:'+x.id):isId(x.id)).length,renderedControls:canvasMode==='servers'?world.querySelectorAll('.server-card .canvas-markbar').length:null},serverEntries:serverRows.length,forum:{nativeIndex:nativeForumIndex(),recognized:readForumPosts().length,displayed:canvasMode==='posts'?forumRows.length:0,trace:forumTrace},navigationDocument:{type:navigationBoot,previousExit:previousNavigation,lastIntent:lastNavigationIntent},diagnosticCopy,world:[canvasSize.w,canvasSize.h],messages:canvasRows.length,logicalBatchTarget:HISTORY_BATCH,sessionLimit:HISTORY_LIMIT,media:{cards:canvasRows.filter(p=>p.media?.images.length||p.media?.embeds.length).length},exploration:{entryDecision,known:exploration?.entry.known.size||0,overviewRegions:overviewBins.length,seen:exploration?.seen.size||0,previouslySeen:exploration?.prior.size||0,loadedPreviouslySeen:canvasRows.filter(p=>exploration?.prior.has(p.source.message)).length,collapsed:collapsedSeen,loading:!!explorationLoading},historyBusy,historyStatus,historyEnds,historyStalls,historyTrace:summarizeHistoryTrace(historyTrace),recentHistory:historyEvidence,nativeWindowEvidence,nativeScrollEvidence,lateWatch:!!lateHistory,canvasRange:dateRange(canvasRows),nativeRange:historyRange(visibleRows(true)),retainedMessages:retainedCanvas?.rows.length||0,nativeScroller:(()=>{const n=nativeScroller();return n?{top:Math.round(n.scrollTop),height:n.clientHeight,scrollHeight:n.scrollHeight}:null})(),encountered:encountered.size,zoom:Math.round(camera.z*100)/100,x:Math.round(camera.x),y:Math.round(camera.y),width:canvasView.clientWidth,height:canvasView.clientHeight},notebook:{communitiesOpen,accountGeometry,cleanNames:count('[data-dw-clean-name]'),densityCards:count('[data-dw-density]'),channelIcons:effectReport('#channels a[href^="/channels/"] [class*="iconContainer_"]'),themeBackground:getComputedStyle(document.querySelector('main[class*="chatContent_"]')||document.body).backgroundColor},effects:{reactions:effectReport('[class*="reactions_"]'),emoji:effectReport('[id^="message-content-"] img.emoji'),lowSignal:effectReport('[data-dw-low]'),avatarDecorations:effectReport('[class*="avatarDecoration_"]'),inlineLabels:count('[data-dw-label]')},indexEntries:index.children.length});
 
   function forumThreadRoute(path=location.pathname){return path.match(/^\/channels\/(\d{15,22})\/(\d{15,22})\/threads\/(\d{15,22})(?:\/|$)/)}
   function channelRoute(path=location.pathname){
@@ -730,7 +730,8 @@
   let canvasOpen=false,canvasMode='messages',canvasRows=[],serverRows=[],canvasSize={w:0,h:0},canvasFrame=0;
   let canvasSlots=[],messageCols=0,historyBusy=false,historyStatus='',historyGeneration=0,edgeDirection='',edgeTravel=0,lastHistoryAt=0,lastHistoryDirection='',historyTrace=null;let historyEnds={older:false,newer:false},historyStalls={older:0,newer:0};
   let prefetchIntent='',prefetchFrontiers={older:'',newer:''},queuedHistoryDirection='',historyHandoff=false;const HISTORY_LIMIT=1200,HISTORY_BATCH=100,HISTORY_BATCH_CYCLES=30,HISTORY_BATCH_MS=30000;
-  let canvasChannel='',retainedCanvas=null,historyObserved=null,lateHistory=null,lastTrustedActivity=null;
+  let canvasChannel='',historyObserved=null,lateHistory=null,lastTrustedActivity=null;
+  const retainedCanvases=new Map(),RETAINED_CHANNELS=3;
   const historyEvidence=[],nativeWindowEvidence=[],nativeScrollEvidence=[];
   const scrollIdentities=new WeakMap();let scrollIdentityCounter=0,lastNativeWindow='',lastNativeScrollAt=-Infinity;
   const routeKey=()=>channelRoute()?.slice(1,3).join('/')||'';
@@ -1292,20 +1293,31 @@
     // Keep at least five full rows of local context, even when everything is seen.
     const keep=Math.max(0,25-(slots.length-n));return n>=6?Math.max(0,n-Math.max(1,keep)):0;
   }
+  const messageCards=new Map();
   function renderCanvas(){
-    world.replaceChildren();
+    const renderStats=metrics.canvas.cardRendering??={created:0,reused:0,removed:0};
     collapsedSeen=showPreviouslySeen||exploration?.route!==routeKey()?0:seenSuffix(canvasSlots,exploration.prior);
     const shown=canvasSlots.slice(0,canvasSlots.length-collapsedSeen);
+    const wanted=new Set(shown.filter(Boolean).map(p=>p.source.url)),ordered=[],measureNew=[];
+    for(const [url,entry] of messageCards)if(!wanted.has(url)||entry.card.parentNode!==world){entry.card.remove();messageCards.delete(url);renderStats.removed++}
+    for(const child of [...world.children])if(!child.dataset.dwMessageId||!messageCards.has(child.dataset.dwMessageId))child.remove();
     const labels=new Map();for(const r of data.conversations)for(const url of r.messages){if(!labels.has(url))labels.set(url,r.title)}
     const strideX=316,strideY=190,margin=10;
     const cols=5;messageCols=cols;
     let row=0,col=0;
     for(const p of shown){
       if(!p){if(++col>=cols){col=0;row++}continue;}
+      const title=labels.get(p.source.url),seenBefore=!!exploration?.prior.has(p.source.message),entry=messageCards.get(p.source.url);
+      const left=(margin+col*strideX)+'px',top=(margin+row*strideY)+'px';
+      if(entry&&entry.packet===p&&entry.title===title&&entry.seen===seenBefore){
+        const card=entry.card;if(card.style.left!==left)card.style.left=left;if(card.style.top!==top)card.style.top=top;
+        ordered.push(card);renderStats.reused++;if(++col>=cols){col=0;row++}continue;
+      }
+      if(entry){entry.card.remove();renderStats.removed++}
       const day=p.timestamp?.slice(0,10)||'';
-      const card=el('div',undefined,world);card.tabIndex=0;card.setAttribute('role','group');card.className='canvas-card';
-      card.style.left=(margin+col*strideX)+'px';card.style.top=(margin+row*strideY)+'px';
-      const title=labels.get(p.source.url);
+      const card=el('div',undefined,world);card.tabIndex=0;card.setAttribute('role','group');card.className='canvas-card';card.dataset.dwMessageId=p.source.url;
+      card.style.left=left;card.style.top=top;ordered.push(card);
+      messageCards.set(p.source.url,{card,packet:p,title,seen:seenBefore});renderStats.created++;
       if(title){card.dataset.saved='1';el('div',title,card).className='canvas-label'}
       const time=p.timestamp?.slice(11,16)||'';
       el('div',[p.author||'Message',day,time,p.attachments?p.attachments+' attachments':''].filter(Boolean).join(' · '),card).className='canvas-meta';
@@ -1329,8 +1341,13 @@
       preview.addEventListener('scroll',measure,{passive:true});
       card.addEventListener('click',e=>{if(Date.now()<suppressUntil){e.preventDefault();return}inspectCanvas(p)});
       card.addEventListener('keydown',e=>{if(e.target===card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();inspectCanvas(p)}});
+      measureNew.push(()=>{if(card.parentNode!==world)return;preview.scrollTop=cardScrollOffsets.get(p.source.url)||0;measure()});
       if(++col>=cols){col=0;row++}
     }
+    // Preserve native focus order without moving cards that already occupy
+    // the correct DOM position. Prepending moves only newly created nodes.
+    let next=world.firstElementChild;
+    for(const card of ordered){if(card!==next)world.insertBefore(card,next);next=card.nextElementSibling}
     let rowsHeight=(row+(col?1:0))*strideY;
     const priorCount=collapsedSeen;
     const localSeen=seenSuffix(canvasSlots,exploration?.prior||new Set());
@@ -1340,7 +1357,7 @@
     }
     canvasSize={w:margin*2+cols*strideX-16,h:margin*2+rowsHeight-16};
     world.style.width=canvasSize.w+'px';world.style.height=canvasSize.h+'px';renderOverview();
-    requestAnimationFrame(()=>{for(const preview of world.querySelectorAll('.canvas-preview')){const max=preview.scrollHeight-preview.clientHeight;const indicator=preview.parentElement.querySelector('.card-overflow');if(indicator)indicator.hidden=max<=2||preview.scrollTop>=max-2;preview.dataset.scrollable=max>2?'1':'0';}});
+    if(measureNew.length)requestAnimationFrame(()=>{for(const measure of measureNew)measure()});
   }
   function gridColumns(n,sx,sy){
     const aspect=Math.max(.5,Math.min(3,(canvasView.clientWidth||800)/(canvasView.clientHeight||500)));
@@ -1452,9 +1469,14 @@
     else if(mode==='posts'){forumStatus='Swipe down for more posts';renderForumPosts(mergeForumPosts(readForumPosts()));metrics.canvas.forumOpens++;requestAnimationFrame(()=>{if(canvasOpen&&canvasMode==='posts'){fitReadingWidth();loadForumMore(30)}})}
     else{
       canvasChannel=routeKey();
-      if(retainedCanvas&&retainedCanvas.channel===canvasChannel&&retainedCanvas.rows.length){
-        const saved=retainedCanvas;canvasRows=saved.rows;canvasSlots=saved.slots;messageCols=5;
-        historyEnds={...saved.ends};historyStalls={...saved.stalls};historyStatus=saved.status;
+      const saved=retainedCanvases.get(canvasChannel),explicit=location.pathname.match(/^\/channels\/\d{15,22}\/\d{15,22}\/(\d{15,22})\/?$/)?.[1];
+      if(saved?.rows.length&&!explicit){
+        retainedCanvases.delete(canvasChannel);
+        canvasRows=saved.rows;canvasSlots=saved.slots;messageCols=5;
+        exploration=saved.exploration;showPreviouslySeen=saved.showPreviouslySeen;entryRoute=canvasChannel;
+        cardScrollOffsets.clear();for(const [k,v] of saved.offsets)cardScrollOffsets.set(k,v);
+        historyEnds={...saved.ends,newer:false};
+        historyStalls={...saved.stalls};historyStatus=saved.status;
         Object.assign(camera,saved.camera);renderCanvas();
         rememberWindow(visibleRows(true));
         const added=integrateHistory([...encountered.values()],'both');
@@ -1470,7 +1492,11 @@
     if(!canvasOpen)return;
     if(explorationTimer){clearTimeout(explorationTimer);explorationTimer=0}saveExploration();
     if(layoutFrame){cancelAnimationFrame(layoutFrame);layoutFrame=0}layoutObserver?.disconnect();layoutTargets=[];lastCanvasGeometry=null;
-    if(canvasMode==='messages'&&canvasRows.length)retainedCanvas={channel:canvasChannel,rows:canvasRows,slots:canvasSlots,camera:{...camera},ends:{...historyEnds},stalls:{...historyStalls},status:historyBusy?'Drag past an edge for more':historyStatus};
+    if(canvasMode==='messages'&&canvasRows.length&&canvasChannel){
+      retainedCanvases.delete(canvasChannel);
+      retainedCanvases.set(canvasChannel,{rows:canvasRows,slots:canvasSlots,camera:{...camera},ends:{...historyEnds},stalls:{...historyStalls},exploration,showPreviouslySeen,offsets:new Map(cardScrollOffsets),status:historyBusy?'Drag past an edge for more':historyStatus});
+      while(retainedCanvases.size>RETAINED_CHANNELS)retainedCanvases.delete(retainedCanvases.keys().next().value);
+    }
     historyGeneration++;historyBusy=false;historyObserved=null;lateHistory=null;edgeDirection='';edgeTravel=0;prefetchIntent='';prefetchFrontiers={older:'',newer:''};queuedHistoryDirection='';historyHandoff=false;forumBusy=false;forumNavRun++;navigationFallback.hidden=true;stopInertia();canvasOpen=false;canvas.hidden=true;detail.hidden=true;pointers.clear();pinch=null;dragged=false;delete canvasView.dataset.cardScroll;
     canvasView.classList.remove('dragging');updateViewButtons();syncComposerGuard();metrics.canvas.closes++;record('canvas-close');
   }
@@ -2353,7 +2379,7 @@
   document.addEventListener('mouseup',captureSelection);document.addEventListener('touchend',()=>setTimeout(captureSelection,250),{passive:true});
   let lastPath=location.pathname,queued=false;
   function scheduleScan(){if(queued)return;queued=true;setTimeout(async()=>{queued=false;try{
-    if(lastPath!==location.pathname){const previous=lastPath;lastPath=location.pathname;if(effectiveRoute(previous)!==effectiveRoute(lastPath)){metrics.navigation.channelChanges++;resetComposerIntent('route');closeCanvas();retainedCanvas=null;canvasChannel='';lastHistoryDirection='';lastHistoryAt=0;exploration=null;explorationLoading='';entryRoute='';entryDecision='none';showPreviouslySeen=false;canvasRows=[];canvasSlots=[];cardScrollOffsets.clear();encountered.clear();encounteredChannel='';packet=[];packetOrigin='';picked=null;sourceInput.value='';labelInput.value='';note.value='';restoreReading();await refresh();record('channel-changed')}else{metrics.navigation.messageJumps++;if(location.pathname.split('/')[4]&&canvasOpen&&canvasMode==='messages'){closeCanvas();retainedCanvas=null;entryRoute='';canvasRows=[];canvasSlots=[];encountered.clear();restoreReading()}record('message-jump')}}
+    if(lastPath!==location.pathname){const previous=lastPath;lastPath=location.pathname;if(effectiveRoute(previous)!==effectiveRoute(lastPath)){metrics.navigation.channelChanges++;resetComposerIntent('route');closeCanvas();canvasChannel='';lastHistoryDirection='';lastHistoryAt=0;exploration=null;explorationLoading='';entryRoute='';entryDecision='none';showPreviouslySeen=false;canvasRows=[];canvasSlots=[];cardScrollOffsets.clear();encountered.clear();encounteredChannel='';packet=[];packetOrigin='';picked=null;sourceInput.value='';labelInput.value='';note.value='';restoreReading();await refresh();record('channel-changed')}else{metrics.navigation.messageJumps++;if(location.pathname.split('/')[4]&&canvasOpen&&canvasMode==='messages'){closeCanvas();retainedCanvases.delete(routeKey());entryRoute='';canvasRows=[];canvasSlots=[];encountered.clear();restoreReading()}record('message-jump')}}
     annotateDOM();
   }catch(e){record('scan-failed');fail('scan',e)}},200)}
   new MutationObserver(scheduleScan).observe(document.body,{childList:true,subtree:true,characterData:true});
